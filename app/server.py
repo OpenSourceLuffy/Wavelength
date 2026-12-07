@@ -28,18 +28,22 @@ import hashlib
 import hmac
 import inspect
 import html
+import importlib.util
+import io
 import json
 import os
 import random
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 import zoneinfo
 
 MUSIC = os.environ.get("MUSIC", "/music")
@@ -71,6 +75,16 @@ EXTRAS = "Station Audio & Extras"
 AD_FOLDERS = {"ads", "commercials", "adverts"}  # (in a game's folder: its commercials, not a station)
 NEWS_FOLDERS = {"news"}                        # (in a game's folder: its news bulletins, played in some ad breaks)
 NIGHT = (20, 6)     # night versions of idents / DJ lines from 20:00 to 06:00
+
+
+def rel_key(path):
+    """A file's key in the caches (lengths, silences, converted copies): its path inside the main music folder - as
+    before, so nothing is measured again - or "@" + its full path for a file from another folder."""
+    ap = os.path.abspath(path)
+    root = os.path.abspath(MUSIC)
+    if ap == root or ap.startswith(root + os.sep):
+        return os.path.relpath(ap, root)
+    return "@" + ap.lstrip("/\\").replace(":", "")
 
 
 def tmp_for(path):
@@ -325,9 +339,9 @@ class Library:
             try:
                 st = os.stat(path)
             except OSError as e:
-                log("couldn't read", os.path.relpath(path, MUSIC), "-", e.strerror)
+                log("couldn't read", rel_key(path), "-", e.strerror)
                 return None
-        key = f"{os.path.relpath(path, MUSIC)}|{st.st_size}|{int(st.st_mtime)}"  # (the same inside and outside Docker)
+        key = f"{rel_key(path)}|{st.st_size}|{int(st.st_mtime)}"  # (the same inside and outside Docker)
         if key not in self.info:
             try:
                 self.info[key] = probe(path)
@@ -336,17 +350,45 @@ class Library:
         return self.info[key]
 
     def scan(self, apply=True, check=None):
-        """Every station in MUSIC (put in use now, or - apply=False - only returned)."""
+        """Every station - in each music folder, and the hand-made ones (put in use now, or - apply=False - only
+        returned)."""
         found = {}
-        # ("Ads" at the top: commercials for every game's ad breaks - a game's own "Ads" folder comes first)
+        for root in music_folders():
+            self.scan_root(root, found, check)
+        for cs in LIBCFG["stations"]:
+            if check:
+                check()
+            try:
+                st = self.custom_station(cs)
+            except OSError as e:
+                log(f"{cs.get('name')}: couldn't read it - {e}")
+                st = None
+            if st and st["slug"] not in found:
+                found[st["slug"]] = st
+        os.makedirs(CACHE, exist_ok=True)
+        tmp = tmp_for(self.info_path)
+        with open(tmp, "w") as f:
+            json.dump(self.info, f)
+        replace_file(tmp, self.info_path)
+        self.save_list(found)
+        if apply:
+            self.stations = found
+        _SPLIT.clear()
+        log(f"library: {len(found)} stations, {sum(len(s['songs']) for s in found.values())} songs, "
+            f"{sum(len(v) for s in found.values() for v in s['extras'].values())} station clips")
+        return found
+
+    def scan_root(self, root, found, check=None):
+        """The stations in one music folder: <collection>/<station>/ (see the top of this file)."""
+        # ("Ads" at the top: commercials for every collection's ad breaks - a collection's own "Ads" folder comes first)
         shared_ads = []
-        for name in listdir(MUSIC):
-            if name.lower() in AD_FOLDERS and os.path.isdir(os.path.join(MUSIC, name)):
-                shared_ads += [self.item(os.path.join(MUSIC, name, f), "Ads")
-                               for f in listdir(os.path.join(MUSIC, name)) if f.lower().endswith(".mp3")]
+        for name in listdir(root):
+            if name.lower() in AD_FOLDERS and os.path.isdir(os.path.join(root, name)):
+                shared_ads += [self.item(os.path.join(root, name, f), "Ads")
+                               for f in listdir(os.path.join(root, name)) if f.lower().endswith(".mp3")]
         shared_ads = [x for x in shared_ads if x]
-        for game in listdir(MUSIC):
-            gdir = os.path.join(MUSIC, game)
+        for game in listdir(root):
+            gdir = os.path.join(root, game)
             if not os.path.isdir(gdir) or game.startswith((".", "_")) or game.lower() in AD_FOLDERS | NEWS_FOLDERS:
                 continue
             short = re.sub(r"\s*\(\d{4}\)\s*$", "", game)
@@ -376,6 +418,9 @@ class Library:
                 st = {"slug": slug(f"{short} {title}"), "name": title, "game": short, "dir": sdir,
                       "year": int(year.group(1)) if year else 0,
                       "songs": [], "extras": {}}
+                if st["slug"] in found:   # (the same collection / station name in two music folders: the first counts)
+                    log(f"{short} / {title}: also in {root} - the one in the first music folder is used")
+                    continue
                 for f in sorted(listdir(sdir), key=natural):
                     if f.lower().endswith(".mp3") and not re.search(r"\[stem \d+\]", f, re.I):  # (a mix's stems: the full mix plays)
                         st["songs"].append(self.item(os.path.join(sdir, f), "song"))
@@ -395,33 +440,49 @@ class Library:
                     st["extras"]["Ads"] = [dict(x) for x in game_ads]
                 if game_news and st["songs"] and st["extras"].get("Ads & News Intros"):
                     st["extras"]["News"] = [dict(x) for x in game_news]
-                if not st["songs"] and not any(st["extras"].values()):
+                if self.finish(st):
+                    found[st["slug"]] = st
+
+    def finish(self, st):
+        """A station's last steps - its format, its type, where each file's sound starts and ends. False if it has
+        nothing to play."""
+        if not st["songs"] and not any(st["extras"].values()):
+            return False
+        every = st["songs"] + [x for v in st["extras"].values() for x in v]
+        st["format"] = max(((x["sr"], x["ch"]) for x in (st["songs"] or every)),
+                           key=lambda f: sum(1 for x in (st["songs"] or every) if (x["sr"], x["ch"]) == f))
+        st["auto_kind"] = station_kind(st)
+        # (the older games: one long recording of the station, played round and round)
+        st["auto_loop"] = st["auto_kind"] == "sequence" and len(st["songs"]) == 1 and not any(st["extras"].values())
+        apply_kind(st)   # (unless the editor says otherwise)
+        if st["kind"] != "podcast":  # (the measured start / end of each file, where known)
+            for x in st["songs"] + [y for v in st["extras"].values() for y in v]:
+                p = playable_path(st, x)
+                e = EDGES.get(edge_key(p)) if p else None
+                if e:
+                    x["lead"], x["dur"] = e["lead"], round(e["tail"] - e["lead"], 3)
+        return True
+
+    def custom_station(self, cs):
+        """A station made in the editor: songs from any folders (with their subfolders) and playlists, and
+        station audio from the folders chosen for it."""
+        st = {"slug": cs["id"], "name": cs["name"], "game": cs.get("collection") or "My stations", "dir": None,
+              "year": int(cs.get("year") or 0), "songs": [], "extras": {}, "custom": True}
+        seen = set()
+        for src in cs.get("sources") or []:
+            paths = m3u_entries(src) if src.lower().endswith((".m3u", ".m3u8")) else mp3s_in(src)
+            for path in paths:
+                if path in seen:
                     continue
-                every = st["songs"] + [x for v in st["extras"].values() for x in v]
-                st["format"] = max(((x["sr"], x["ch"]) for x in (st["songs"] or every)),
-                                   key=lambda f: sum(1 for x in (st["songs"] or every) if (x["sr"], x["ch"]) == f))
-                st["kind"] = station_kind(st)
-                # (the older games: one long recording of the station, played round and round)
-                st["loop"] = st["kind"] == "sequence" and len(st["songs"]) == 1 and not any(st["extras"].values())
-                if st["kind"] != "podcast":  # (the measured start / end of each file, where known)
-                    for x in st["songs"] + [y for v in st["extras"].values() for y in v]:
-                        p = playable_path(st, x)
-                        e = EDGES.get(edge_key(p)) if p else None
-                        if e:
-                            x["lead"], x["dur"] = e["lead"], round(e["tail"] - e["lead"], 3)
-                found[st["slug"]] = st
-        os.makedirs(CACHE, exist_ok=True)
-        tmp = tmp_for(self.info_path)
-        with open(tmp, "w") as f:
-            json.dump(self.info, f)
-        replace_file(tmp, self.info_path)
-        self.save_list(found)
-        if apply:
-            self.stations = found
-        _SPLIT.clear()
-        log(f"library: {len(found)} stations, {sum(len(s['songs']) for s in found.values())} songs, "
-            f"{sum(len(v) for s in found.values() for v in s['extras'].values())} station clips")
-        return found
+                seen.add(path)
+                x = self.item(path, "song")
+                if x:
+                    x["title"] = track_title(path, x["title"])
+                    st["songs"].append(x)
+        for kind, folder in (cs.get("extras") or {}).items():
+            if kind in EXTRA_KINDS and folder:
+                st["extras"][kind] = [x for x in (self.item(p, kind) for p in mp3s_in(folder)) if x]
+        return st if self.finish(st) else None
 
     LIST_PATH = os.path.join(CACHE, "library.json")
 
@@ -443,6 +504,10 @@ class Library:
             return None
         for st in found.values():
             st["format"] = tuple(st.get("format") or ())
+            # (the type its files suggest - a list saved before the editor has only the one it played as)
+            st.setdefault("auto_kind", st["kind"])
+            st.setdefault("auto_loop", bool(st.get("loop")))
+            apply_kind(st)   # (and the one chosen in the editor, if any)
         return found or None
 
     def item(self, path, kind):
@@ -456,6 +521,196 @@ class Library:
 
 def natural(s):
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", s)]
+
+
+# ---- where music can come from (the editor's Music folders and hand-made stations) --------------------------------
+# The main music folder (MUSIC) always; more folders and hand-made stations are set in the editor and kept in
+# cache/library_config.json. Only folders inside MUSIC or a MEDIA_ROOTS folder (in Docker: what's mounted under
+# /media) can be used or browsed - the rest of the computer can't.
+LIBCFG_PATH = os.path.join(CACHE, "library_config.json")
+MEDIA_ROOTS = [os.path.abspath(p) for p in os.environ.get("MEDIA_ROOTS", "").split(os.pathsep) if p.strip()]
+EXTRA_KINDS = ["Idents", "DJ Talk", "Ads & News Intros", "Talk & Segments", "Ads", "Time of Day"]
+WALK_MAX = 20000   # (files read from one source folder, at most)
+
+
+def roots():
+    return [os.path.abspath(MUSIC)] + [r for r in MEDIA_ROOTS if r != os.path.abspath(MUSIC)]
+
+
+def inside_roots(path):
+    """Whether a path is inside the main music folder or a MEDIA_ROOTS folder (links followed)."""
+    try:
+        real = os.path.realpath(path)
+    except (OSError, ValueError):
+        return False
+    return any(real == os.path.realpath(r) or real.startswith(os.path.realpath(r).rstrip(os.sep) + os.sep) for r in roots())
+
+
+def load_libcfg():
+    try:
+        with open(LIBCFG_PATH) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    return {"folders": [p for p in d.get("folders") or [] if isinstance(p, str)],
+            "stations": [x for x in d.get("stations") or [] if isinstance(x, dict) and x.get("id") and x.get("name")]}
+
+
+LIBCFG = load_libcfg()
+
+
+def save_libcfg():
+    os.makedirs(CACHE, exist_ok=True)
+    with open(tmp_for(LIBCFG_PATH), "w") as f:
+        json.dump(LIBCFG, f, indent=1)
+    replace_file(tmp_for(LIBCFG_PATH), LIBCFG_PATH)
+
+
+def music_folders():
+    """The folders read for collections and stations: the main one, then the ones added in the editor."""
+    out = [MUSIC]
+    for p in LIBCFG["folders"]:
+        if os.path.isdir(p) and inside_roots(p) and os.path.abspath(p) not in map(os.path.abspath, out):
+            out.append(p)
+    return out
+
+
+def mp3s_in(folder):
+    """Every MP3 in a folder and its subfolders, in name order (not station audio / ads folders, not hidden ones)."""
+    if not (os.path.isdir(folder) and inside_roots(folder)):
+        return []
+    out, todo = [], [folder]
+    while todo and len(out) < WALK_MAX:
+        d = todo.pop(0)
+        try:
+            names = listdir(d)
+        except OSError:
+            continue
+        for n in sorted(names, key=natural):
+            if n.startswith("."):
+                continue
+            p = os.path.join(d, n)
+            if n.lower().endswith(".mp3") and not re.search(r"\[stem \d+\]", n, re.I):
+                out.append(p)
+            elif n != EXTRAS and n.lower() not in AD_FOLDERS | NEWS_FOLDERS and os.path.isdir(p):
+                todo.append(p)
+    return out[:WALK_MAX]
+
+
+def m3u_entries(path):
+    """A playlist's MP3s that are here (an entry may be relative to the playlist, or a full path)."""
+    if not (os.path.isfile(path) and inside_roots(path)):
+        return []
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "://" in line:
+            continue
+        p = line.replace("\\", "/")
+        p = p if os.path.isabs(p) else os.path.join(os.path.dirname(path), p)
+        p = os.path.normpath(p)
+        if p.lower().endswith(".mp3") and os.path.isfile(p) and inside_roots(p):
+            out.append(p)
+    return out
+
+
+def m3u_count(path):
+    """(found, listed) - how many of a playlist's entries are here."""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            listed = sum(1 for l in f.read().splitlines() if l.strip() and not l.strip().startswith("#"))
+    except OSError:
+        listed = 0
+    return len(m3u_entries(path)), listed
+
+
+def track_title(path, title):
+    """A hand-made station's song title as "Artist - Title": its file name when that already says so, else the
+    artist from the folders above it (Artist/Album/01 Track.mp3) and the track without its number."""
+    if " - " in title:
+        return title
+    parts = os.path.normpath(path).split(os.sep)
+    track = re.sub(r"^\s*(\d+[-.]?)?\d+\s*[-.]?\s*", "", title).strip() or title
+    if len(parts) >= 3:
+        artist = re.sub(r"\s*\(\d{4}\)\s*$", "", parts[-3]).strip()
+        if artist and not artist.isdigit():
+            return f"{artist} - {track}"
+    return track
+
+
+def browse(path):
+    """The editor's folder picker: the folders and playlists in a folder (the roots when none is given)."""
+    if not path:
+        return {"path": "", "parent": None, "dirs": [{"name": r, "path": r} for r in roots() if os.path.isdir(r)], "playlists": [], "mp3s": 0}
+    if not (os.path.isdir(path) and inside_roots(path)):
+        raise ValueError("that folder can't be used")
+    dirs, lists, mp3s = [], [], 0
+    for n in sorted(listdir(path), key=natural):
+        if n.startswith("."):
+            continue
+        p = os.path.join(path, n)
+        if os.path.isdir(p):
+            dirs.append({"name": n, "path": p})
+        elif n.lower().endswith((".m3u", ".m3u8")):
+            lists.append({"name": n, "path": p})
+        elif n.lower().endswith(".mp3"):
+            mp3s += 1
+    parent = os.path.dirname(path.rstrip(os.sep))
+    at_root = any(os.path.abspath(path) == r for r in roots())
+    return {"path": path, "parent": "" if at_root else parent, "dirs": dirs[:500], "playlists": lists[:200], "mp3s": mp3s}
+
+
+def update_libcfg(d):
+    """The editor's Music folders and hand-made stations. Raises ValueError with what's wrong."""
+    if "folders" in d:
+        folders = []
+        for p in d["folders"] or []:
+            p = str(p).strip()
+            if not p:
+                continue
+            if not (os.path.isdir(p) and inside_roots(p)):
+                raise ValueError(f"{p} isn't a folder the radio can use")
+            if os.path.abspath(p) != os.path.abspath(MUSIC) and p not in folders:
+                folders.append(p)
+        LIBCFG["folders"] = folders
+    if d.get("station"):
+        x = d["station"]
+        name = " ".join(str(x.get("name") or "").split())[:80]
+        if not name:
+            raise ValueError("give the station a name")
+        sources = [str(p) for p in x.get("sources") or [] if str(p).strip()]
+        if not sources:
+            raise ValueError("add a folder or playlist for its music")
+        for p in sources:
+            ok = os.path.isfile(p) if p.lower().endswith((".m3u", ".m3u8")) else os.path.isdir(p)
+            if not (ok and inside_roots(p)):
+                raise ValueError(f"{p} can't be used")
+        extras = {}
+        for k, p in (x.get("extras") or {}).items():
+            if k in EXTRA_KINDS and p:
+                if not (os.path.isdir(p) and inside_roots(p)):
+                    raise ValueError(f"{p} can't be used")
+                extras[k] = p
+        collection = " ".join(str(x.get("collection") or "").split())[:80] or "My stations"
+        sid = x.get("id") if any(c["id"] == x.get("id") for c in LIBCFG["stations"]) else None
+        if not sid:   # (a new one: an id from its names, kept for good - like a folder station's)
+            base, n = slug(f"{collection} {name}") or "station", 2
+            sid = base
+            while sid in LIB.stations or any(c["id"] == sid for c in LIBCFG["stations"]):
+                sid, n = f"{base}-{n}", n + 1
+        entry = {"id": sid, "name": name, "collection": collection, "year": int(x.get("year") or 0),
+                 "sources": sources, "extras": extras}
+        LIBCFG["stations"] = [c for c in LIBCFG["stations"] if c["id"] != sid] + [entry]
+    if d.get("delete_station"):
+        LIBCFG["stations"] = [c for c in LIBCFG["stations"] if c["id"] != d["delete_station"]]
+    save_libcfg()
+    return LIBCFG
 
 
 def is_song(title, station):
@@ -492,8 +747,9 @@ KEEP_TAIL = 0.3   # (a moment of the fade kept)
 
 def edge_key(path):
     st = os.stat(path)
-    root = CACHE if os.path.abspath(path).startswith(os.path.abspath(CACHE) + os.sep) else MUSIC
-    return f"{'c' if root == CACHE else 'm'}:{os.path.relpath(path, root)}|{st.st_size}|{int(st.st_mtime)}"
+    if os.path.abspath(path).startswith(os.path.abspath(CACHE) + os.sep):
+        return f"c:{os.path.relpath(path, CACHE)}|{st.st_size}|{int(st.st_mtime)}"
+    return f"m:{rel_key(path)}|{st.st_size}|{int(st.st_mtime)}"
 
 
 def _silences(args):
@@ -583,8 +839,7 @@ def save_edges():
 
 # --- one-time conversion of clips in another format ------------------------------------------
 def cached_path(item):
-    rel = os.path.relpath(item["path"], MUSIC)
-    return os.path.join(CACHE, "converted", rel)
+    return os.path.join(CACHE, "converted", rel_key(item["path"]))
 
 
 def playable_path(st, item):
@@ -1474,7 +1729,8 @@ _ART = {"t": 0.0, "stations": set(), "games": set()}
 def art_files():
     """What's in the artwork folders - read once a minute, not ~400 look-ups for every station list."""
     if time.time() - _ART["t"] > 60:
-        for key, d in (("stations", ART_STATIONS), ("games", ART_GAMES)):
+        for key, d in (("stations", ART_STATIONS), ("games", ART_GAMES),
+                       ("custom_station", ART_CUSTOM["station"]), ("custom_collection", ART_CUSTOM["collection"])):
             try:
                 _ART[key] = set(os.listdir(d))
             except OSError:
@@ -1548,6 +1804,9 @@ def compute_palettes():
 
 
 def station_art(st):
+    mine = custom_art("station", st["slug"])
+    if mine:   # (a logo set in the editor - with its time, so a new one shows at once)
+        return f"/art/custom/station/{mine}?v={int(os.path.getmtime(os.path.join(ART_CUSTOM['station'], mine)))}"
     have = art_files()["stations"]
     for ext in ("jpg", "png", "webp"):
         if f"{st['slug']}.{ext}" in have:
@@ -1556,6 +1815,9 @@ def station_art(st):
 
 
 def game_logo(game):
+    mine = custom_art("collection", game)
+    if mine:
+        return f"/art/custom/collection/{mine}?v={int(os.path.getmtime(os.path.join(ART_CUSTOM['collection'], mine)))}"
     return f"/art/game/{slug(game)}.png" if f"{slug(game)}.png" in art_files()["games"] else None
 
 
@@ -1712,7 +1974,7 @@ def station_bio(s):
             c = song_card(st, {"title": t, "dur": 0})
             songs.append({k: c[k] for k in ("title", "artist", "album", "year", "art")})
     shows = [x["title"] for x in st["songs"]] if st["kind"] in ("talk", "sequence") and not st.get("loop") else []
-    return {"slug": s, "name": shown_name(s, st), "game": st["game"], "year": st.get("year", 0), "art": station_art(st),
+    return {"slug": s, "name": shown_name(s, st), "game": shown_game(st["game"]), "year": covr(st["game"]).get("year") or st.get("year", 0), "art": station_art(st),
             "game_logo": game_logo(st["game"]), "kind": st["kind"], "loop": bool(st.get("loop")),
             "genre": b.get("genre") or "", "hosts": [{"name": h, "image": host_image(h)} for h in (b.get("hosts") or [])],
             "description": b.get("description") or "",
@@ -1790,19 +2052,25 @@ def save_logo(data):
             os.remove(src)
 
 
-# ---- your changes to stations (the library editor): kept apart from what's found in the music folder ------------
-# A station's id is its slug, made from its game / collection folder and its own folder's name - it stays the same
-# however it's renamed here, so favorites and schedules keep. {"stations": {id: {"name": "...", "hidden": true}}}.
+# ---- your changes to the library (the library editor): kept apart from what's found in the music folder ----------
+# A station's id is its slug, made from its collection's and its own folder's names - it stays the same however it's
+# renamed here, so favorites and schedules keep. A collection is known by its folder's name (without the year).
+# {"stations": {id: {"name", "hidden", "kind", "genre", "order"}}, "collections": {folder name: {"name", "hidden", "year"}}}
 OVERRIDES_PATH = os.path.join(CACHE, "overrides.json")
+KINDS = {"gta": "Full station", "shuffle": "Shuffle", "talk": "Talk", "podcast": "Podcast", "sequence": "In order",
+         "loop": "Looping broadcast"}   # ("loop": one long recording, round and round - kind "sequence" with loop)
+ART_CUSTOM = {"station": os.path.join(CACHE, "art", "custom", "stations"), "collection": os.path.join(CACHE, "art", "custom", "collections")}
 
 
 def load_overrides():
     try:
         with open(OVERRIDES_PATH) as f:
             d = json.load(f)
-        return d if isinstance(d.get("stations"), dict) else {"stations": {}}
-    except (OSError, ValueError, AttributeError):
-        return {"stations": {}}
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    return {"stations": d.get("stations") if isinstance(d.get("stations"), dict) else {},
+            "collections": d.get("collections") if isinstance(d.get("collections"), dict) else {}}
 
 
 OVERRIDES = load_overrides()
@@ -1812,30 +2080,304 @@ def ovr(s):
     return OVERRIDES["stations"].get(s) or {}
 
 
+def covr(game):
+    return OVERRIDES["collections"].get(game) or {}
+
+
 def shown_name(s, st):
     return ovr(s).get("name") or st["name"]
 
 
+def shown_game(game):
+    return covr(game).get("name") or game
+
+
+def is_hidden(s, st):
+    return bool(ovr(s).get("hidden") or covr(st["game"]).get("hidden"))
+
+
+def apply_kind(st):
+    """The station's type: the one chosen in the editor, else what its files look like (st["auto_kind"])."""
+    want = ovr(st["slug"]).get("kind")
+    if want in KINDS:
+        st["kind"] = "sequence" if want == "loop" else want
+        st["loop"] = want == "loop"
+    else:
+        st["kind"], st["loop"] = st["auto_kind"], st["auto_loop"]
+
+
 def update_overrides(d):
-    """Changes from the editor: {"stations": {id: {"name": "..." ("" = back to the folder's), "hidden": bool}}}."""
+    """The editor's changes: {"stations": {id: {...}}, "collections": {name: {...}}} - a value of "" / null / false
+    takes that change back. Returns the stations whose type changed (they get new timetables)."""
+    retyped = []
     for s, ch in ((d or {}).get("stations") or {}).items():
         if not isinstance(ch, dict) or not re.fullmatch(r"[a-z0-9-]{1,120}", str(s)):
             continue
         cur = dict(OVERRIDES["stations"].get(s) or {})
-        if isinstance(ch.get("name"), str):
-            name = " ".join(ch["name"].split())[:80]
-            cur.pop("name", None) if not name else cur.update(name=name)
+        for k, limit in (("name", 80), ("genre", 40)):
+            if isinstance(ch.get(k), str):
+                v = " ".join(ch[k].split())[:limit]
+                cur.pop(k, None) if not v else cur.update({k: v})
         if isinstance(ch.get("hidden"), bool):
             cur.pop("hidden", None) if not ch["hidden"] else cur.update(hidden=True)
+        if "kind" in ch and (ch["kind"] in KINDS or ch["kind"] in ("", None)):
+            if (cur.get("kind") or "") != (ch["kind"] or ""):
+                retyped.append(s)
+            cur.pop("kind", None) if not ch["kind"] else cur.update(kind=ch["kind"])
+        if "order" in ch and (ch["order"] is None or (isinstance(ch["order"], int) and not isinstance(ch["order"], bool))):
+            cur.pop("order", None) if ch["order"] is None else cur.update(order=max(0, min(9999, ch["order"])))
         if cur:
             OVERRIDES["stations"][s] = cur
         else:
             OVERRIDES["stations"].pop(s, None)
+    for g, ch in ((d or {}).get("collections") or {}).items():
+        if not isinstance(ch, dict) or not isinstance(g, str) or not g or len(g) > 200:
+            continue
+        cur = dict(OVERRIDES["collections"].get(g) or {})
+        if isinstance(ch.get("name"), str):
+            v = " ".join(ch["name"].split())[:80]
+            cur.pop("name", None) if not v else cur.update(name=v)
+        if isinstance(ch.get("hidden"), bool):
+            cur.pop("hidden", None) if not ch["hidden"] else cur.update(hidden=True)
+        if "year" in ch and (ch["year"] is None or (isinstance(ch["year"], int) and not isinstance(ch["year"], bool))):
+            cur.pop("year", None) if not ch["year"] else cur.update(year=max(1, min(9999, ch["year"])))
+        if cur:
+            OVERRIDES["collections"][g] = cur
+        else:
+            OVERRIDES["collections"].pop(g, None)
     os.makedirs(CACHE, exist_ok=True)
     with open(tmp_for(OVERRIDES_PATH), "w") as f:
         json.dump(OVERRIDES, f, indent=1)
     replace_file(tmp_for(OVERRIDES_PATH), OVERRIDES_PATH)
+    # (a new type: a new timetable, worked out at once on its own - not behind a long job in the queue - while the
+    #  station plays on its old one; then both switch over together, so it never drops off the page)
+    retyped = [x for x in retyped if x in LIB.stations]
+    if retyped:
+        threading.Thread(target=retype, args=(retyped,), daemon=True).start()
     return OVERRIDES
+
+
+def retype(slugs):
+    try:
+        for s in slugs:
+            st = dict(LIB.stations[s])
+            apply_kind(st)
+            sch = Schedule(st)
+            if st["kind"] != "podcast":
+                sch.at(time.time() + 3600)
+                sch.save()
+            LIB.stations[s] = st
+            SCHED[s] = sch
+        GEN["n"] += 1   # (a page playing one of them reconnects, on its new timetable)
+        log(f"station type changed: {', '.join(shown_name(s, LIB.stations[s]) for s in slugs)} - new timetable{'s' if len(slugs) > 1 else ''} in use")
+    except Exception as e:
+        log(f"station type change failed - {type(e).__name__}: {e}")
+
+
+def custom_art(kind, key):
+    """A logo uploaded in the editor (for a station: its id; a collection: slug of its folder name), else None."""
+    name = f"{slug(key) if kind == 'collection' else key}.png"
+    return name if name in art_files()["custom_" + kind] else None
+
+
+def save_custom_art(kind, key, data):
+    """A logo for a station / collection: kept as it is (up to 800 px), as a PNG."""
+    d = ART_CUSTOM[kind]
+    os.makedirs(d, exist_ok=True)
+    src = tmp_for(os.path.join(d, "upload"))
+    with open(src, "wb") as f:
+        f.write(data)
+    out = os.path.join(d, f"{slug(key) if kind == 'collection' else key}.png")
+    try:
+        tmp = tmp_for(out) + ".png"
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", src, "-frames:v", "1", "-vf",
+                            "scale='min(800,iw)':'min(800,ih)':force_original_aspect_ratio=decrease:flags=lanczos", tmp],
+                           capture_output=True, timeout=60)
+        if r.returncode or not os.path.isfile(tmp):
+            raise ValueError("that isn't a picture the radio can read (use a PNG, JPG or WebP)")
+        replace_file(tmp, out)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(src)
+    _ART["t"] = 0   # (seen at once)
+
+
+# ---- your own CSS and JavaScript for the page (Settings -> Advanced; ?safe=1 on the address leaves them out) ------
+CUSTOM_FILES = {"css": os.path.join(CACHE, "custom.css"), "js": os.path.join(CACHE, "custom.js")}
+CUSTOM_MAX = 200 * 1024
+
+
+def custom_code(kind):
+    try:
+        with open(CUSTOM_FILES[kind], encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def save_custom_code(kind, text):
+    if len(text.encode()) > CUSTOM_MAX:
+        raise ValueError(f"that's more than {CUSTOM_MAX // 1024} KB")
+    if not text.strip():
+        with contextlib.suppress(OSError):
+            os.remove(CUSTOM_FILES[kind])
+        return
+    with open(tmp_for(CUSTOM_FILES[kind]), "w", encoding="utf-8") as f:
+        f.write(text)
+    replace_file(tmp_for(CUSTOM_FILES[kind]), CUSTOM_FILES[kind])
+
+
+# ---- webhooks: the radio tells other things what's happening (Settings -> Webhooks) ------------------------------
+# "song": a new song (or show) on a station someone's listening to; "listener": someone tunes in or out; "report":
+# "Report a problem". Sent as JSON (Home Assistant and the like) or as a Discord message. In the background - a slow
+# or failing one never holds the radio up; failures are logged now and then, not every time.
+WEBHOOKS_PATH = os.path.join(CACHE, "webhooks.json")
+HOOK_EVENTS = ("song", "listener", "report")
+_HOOK_FAILED = {}
+LAST_HOST = {"host": ""}   # (the address the page was last opened at - for artwork links in webhooks)
+
+
+def load_hooks():
+    try:
+        with open(WEBHOOKS_PATH) as f:
+            d = json.load(f)
+        return [h for h in d.get("hooks") or [] if isinstance(h, dict) and h.get("url")]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+HOOKS = load_hooks()
+
+
+def save_hooks(hooks):
+    out = []
+    for h in (hooks or [])[:20]:
+        if not isinstance(h, dict):
+            continue
+        url = str(h.get("url") or "").strip()
+        if not re.match(r"https?://[^\s/]+", url):
+            raise ValueError(f"{url or 'an empty address'} isn't a web address (http:// or https://)")
+        out.append({"id": re.sub(r"[^a-z0-9]", "", str(h.get("id") or ""))[:24] or hashlib.sha1(url.encode()).hexdigest()[:10],
+                    "url": url[:500], "format": "discord" if h.get("format") == "discord" else "json",
+                    "events": [e for e in HOOK_EVENTS if e in (h.get("events") or [])],
+                    "enabled": h.get("enabled") is not False})
+    HOOKS[:] = out
+    with open(tmp_for(WEBHOOKS_PATH), "w") as f:
+        json.dump({"hooks": out}, f, indent=1)
+    replace_file(tmp_for(WEBHOOKS_PATH), WEBHOOKS_PATH)
+    return out
+
+
+def hook_text(event, data):
+    if event == "song":
+        who = f"{data['title']} - {data['artist']}" if data.get("artist") else data.get("title", "")
+        return f"🎵 {who} · {data.get('station')}"
+    if event == "listener":
+        return f"{'📻' if data.get('change') == 'joined' else '👋'} {data.get('station')}: listener {data.get('change')} ({data.get('listeners')} now) - {data.get('who') or ''}"
+    if event == "report":
+        return f"⚠️ Problem reported - {data.get('station') or 'no station'} - {data.get('who')}" + (f": \"{data['note']}\"" if data.get("note") else "")
+    return f"{brand()['name']}: {data.get('text', 'test')}"
+
+
+def deliver(h, event, data):
+    """One webhook, one event (in its own thread). Returns (ok, detail)."""
+    body = {"event": event, "radio": brand()["name"], "time": datetime.datetime.now(TZ).isoformat(timespec="seconds"), **data}
+    if h["format"] == "discord":
+        payload = {"username": brand()["name"][:80], "content": hook_text(event, data)[:1900]}
+        if event == "song" and data.get("art", "").startswith("http"):
+            payload["embeds"] = [{"title": str(data.get("title"))[:250], "description": f"{data.get('artist') or ''}\n{data.get('station')}"[:1000],
+                                  "thumbnail": {"url": data["art"]}}]
+    else:
+        payload = body
+    req = urllib.request.Request(h["url"], data=json.dumps(payload).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return True, f"{r.status}"
+    except urllib.error.HTTPError as e:
+        detail = f"HTTP {e.code}"
+    except Exception as e:
+        detail = f"{type(e).__name__}: {e}"
+    if time.time() - _HOOK_FAILED.get(h["id"], 0) > 600:
+        _HOOK_FAILED[h["id"]] = time.time()
+        log(f"webhook {h['url'][:40]}...: couldn't send \"{event}\" - {detail}")
+    return False, detail
+
+
+def notify(event, data):
+    plugin_event(event, data)
+    for h in HOOKS:
+        if h.get("enabled") and event in h.get("events", []):
+            threading.Thread(target=deliver, args=(h, event, data), daemon=True).start()
+
+
+def art_url(path):
+    return f"http://{LAST_HOST['host']}{path}" if path and path.startswith("/") and LAST_HOST["host"] else (path or "")
+
+
+def song_watch():
+    """Background: a "song" webhook when what's on air changes on a station someone's listening to."""
+    seen = {}
+    while True:
+        time.sleep(5)
+        try:
+            if not HANDLERS.get("song") and not any(h.get("enabled") and "song" in h.get("events", []) for h in HOOKS):
+                seen.clear()
+                continue
+            for s, n in list(LISTENERS.items()):
+                if n <= 0 or s not in LIB.stations:
+                    seen.pop(s, None)
+                    continue
+                now = now_playing(s)
+                if not now:
+                    continue
+                key = (now.get("title"), now.get("start"))
+                if s in seen and seen[s] != key:
+                    st = LIB.stations[s]
+                    notify("song", {"station": shown_name(s, st), "station_id": s, "collection": shown_game(st["game"]),
+                                    "title": now.get("title"), "artist": now.get("artist"), "album": now.get("album"),
+                                    "year": now.get("year"), "is_song": bool(now.get("is_song")), "length": now.get("length"),
+                                    "art": art_url(now.get("art")), "listeners": n})
+                seen[s] = key   # (the first look at a station only notes what's on - no webhook for it)
+        except Exception as e:
+            log(f"song webhooks: {type(e).__name__}: {e}")
+
+
+def library_view(host):
+    """The editor's view: every station and collection - hidden ones too - with what the folders say and what's
+    been changed."""
+    sch, now = schedules(), time.time()
+    cols = {}
+    stations = []
+    for s, st in LIB.stations.items():
+        o = ovr(s)
+        stations.append({"id": s, "name": shown_name(s, st), "folder": st["name"], "collection": st["game"],
+                         "kind": "loop" if st.get("loop") else st["kind"], "chosen_kind": o.get("kind") or "",
+                         "auto_kind": "loop" if st.get("auto_loop") else st.get("auto_kind", st["kind"]),
+                         "genre": o.get("genre") or bios().get(s, {}).get("genre") or "", "chosen_genre": o.get("genre") or "",
+                         "hidden": bool(o.get("hidden")), "order": o.get("order"), "art": station_art(st),
+                         "custom_art": bool(custom_art("station", s)), "songs": len(st["songs"]),
+                         "ready": sch[s].ready(now) if s in sch else False})
+        c = cols.setdefault(st["game"], {"key": st["game"], "folder": st["game"], "stations": 0, "folder_year": st.get("year", 0)})
+        c["stations"] += 1
+    for g, c in cols.items():
+        o = covr(g)
+        c.update(name=shown_game(g), year=o.get("year") or c["folder_year"], chosen_year=o.get("year"),
+                 hidden=bool(o.get("hidden")), logo=game_logo(g), custom_art=bool(custom_art("collection", g)))
+    custom = {c["id"]: c for c in LIBCFG["stations"]}
+    for x in stations:
+        c = custom.get(x["id"])
+        if c:   # (a hand-made station: where its music comes from)
+            x["custom"] = {"sources": [{"path": p, "playlist": p.lower().endswith((".m3u", ".m3u8")),
+                                         "found": m3u_count(p) if p.lower().endswith((".m3u", ".m3u8")) else None} for p in c["sources"]],
+                           "extras": c.get("extras") or {}, "collection": c.get("collection"), "year": c.get("year") or 0}
+    pending = [c for c in LIBCFG["stations"] if c["id"] not in LIB.stations]
+    return {"folders": [{"path": p, "main": i == 0, "ok": os.path.isdir(p)} for i, p in enumerate([MUSIC] + LIBCFG["folders"])],
+            "roots": roots(), "extra_kinds": EXTRA_KINDS,
+            "pending": [{"id": c["id"], "name": c["name"], "collection": c.get("collection")} for c in pending],
+            "collections": sorted(cols.values(), key=lambda c: (-c["year"], c["name"].lower())),
+            "stations": sorted(stations, key=lambda x: (x["collection"], x["order"] if x["order"] is not None else 9999, x["name"].lower())),
+            "kinds": KINDS}
 
 
 def current_mix():
@@ -1852,7 +2394,23 @@ def update_prefs(d):
             if isinstance(x, str) and re.fullmatch(r"[a-z0-9-]{1,120}", x) and x not in seen:
                 seen.append(x)
         PREFS["favorites"] = seen[:500]
-    if d.get("theme") in THEMES:
+    if isinstance(d.get("custom_themes"), list):   # (themes made in Settings: name + four colours each)
+        themes = []
+        for t in d["custom_themes"][:30]:
+            if not isinstance(t, dict):
+                continue
+            cols = {k: t.get(k) for k in ("bg", "surface", "ink", "accent")}
+            if not all(isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) for v in cols.values()):
+                continue
+            tid = str(t.get("id") or "")
+            if not re.fullmatch(r"[a-z0-9]{1,24}", tid) or any(x["id"] == tid for x in themes):
+                continue
+            themes.append({"id": tid, "name": " ".join(str(t.get("name") or "My theme").split())[:40], **{k: v.lower() for k, v in cols.items()}})
+        PREFS["custom_themes"] = themes
+        if str(PREFS.get("theme", "")).startswith("custom:") and not any("custom:" + x["id"] == PREFS["theme"] for x in themes):
+            PREFS["theme"] = "system"   # (the theme in use was deleted)
+    if d.get("theme") in THEMES or (isinstance(d.get("theme"), str) and d["theme"].startswith("custom:")
+                                    and any("custom:" + x["id"] == d["theme"] for x in PREFS.get("custom_themes") or [])):
         PREFS["theme"] = d["theme"]
     if isinstance(d.get("endless"), bool):
         PREFS["endless"] = d["endless"]
@@ -1877,6 +2435,393 @@ def update_prefs(d):
         json.dump(PREFS, f)
     replace_file(tmp_for(PREFS_PATH), PREFS_PATH)
     return PREFS
+
+
+# ---- plugins (Settings -> Plugins), like Stash's and Jellyfin's: each a folder in CACHE/plugins/<id> with a
+# plugin.json; installed from plugin sources - index.json files listing plugins and where their zips are.
+# A plugin has a page part (JavaScript / CSS added to the page, in the listener's browser), a server part (a Python
+# file the radio loads at start, with full access - only from authors you trust), or both.
+PLUGINS_DIR = os.path.join(CACHE, "plugins")
+PLUGIN_DATA = os.path.join(CACHE, "plugin-data")
+PLUGINS_PATH = os.path.join(CACHE, "plugins.json")
+DEFAULT_SOURCE = "https://raw.githubusercontent.com/OpenSourceLuffy/Wavelength-plugins/main/index.json"
+PLUGIN_EVENTS = ("song", "listener", "report")
+SETTING_TYPES = ("text", "number", "bool", "select", "secret")
+
+
+def load_plugin_state():
+    try:
+        with open(PLUGINS_PATH) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    srcs = d.get("sources")
+    return {"sources": [x for x in srcs if isinstance(x, str)] if isinstance(srcs, list) else [DEFAULT_SOURCE],
+            "enabled": {k: bool(v) for k, v in (d.get("enabled") or {}).items()},
+            "settings": {k: v for k, v in (d.get("settings") or {}).items() if isinstance(v, dict)}}
+
+
+PLUGSTATE = load_plugin_state()
+LOADED = {}     # (server parts loaded at start: id -> {"version", "error"})
+HANDLERS = {}   # (event -> [(id, function)])
+ROUTES = {}     # ((id, method, "/sub/path") -> function)
+
+
+def save_plugin_state():
+    os.makedirs(CACHE, exist_ok=True)
+    with open(tmp_for(PLUGINS_PATH), "w") as f:
+        json.dump(PLUGSTATE, f, indent=1)
+    replace_file(tmp_for(PLUGINS_PATH), PLUGINS_PATH)
+
+
+def plugin_file_ok(base, name):
+    """A file a manifest names: inside the plugin's folder, and there."""
+    if not isinstance(name, str) or not name or name.startswith(("/", "\\")) or ".." in name.replace("\\", "/").split("/"):
+        return False
+    f = os.path.realpath(os.path.join(base, name))
+    return f.startswith(os.path.realpath(base) + os.sep) and os.path.isfile(f)
+
+
+def check_manifest(m, base, pid=None):
+    """plugin.json, checked and tidied - raises ValueError saying what's wrong."""
+    if not isinstance(m, dict):
+        raise ValueError("plugin.json isn't an object")
+    mid = str(m.get("id") or "")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", mid):
+        raise ValueError("plugin.json needs an \"id\": lowercase letters, numbers and dashes")
+    if pid and mid != pid:
+        raise ValueError(f"plugin.json says it's \"{mid}\", not \"{pid}\"")
+    page = m.get("page") or {}
+    js = [x for x in (page.get("js") or []) if plugin_file_ok(base, x)]
+    css = [x for x in (page.get("css") or []) if plugin_file_ok(base, x)]
+    server = m.get("server") if plugin_file_ok(base, m.get("server")) and str(m.get("server")).endswith(".py") else None
+    if not (js or css or server):
+        raise ValueError("it has nothing to run: no page files and no server file")
+    settings = []
+    for x in m.get("settings") or []:
+        if isinstance(x, dict) and re.fullmatch(r"[A-Za-z0-9_]{1,40}", str(x.get("key") or "")) and x.get("type", "text") in SETTING_TYPES:
+            settings.append({"key": x["key"], "label": str(x.get("label") or x["key"])[:80], "type": x.get("type", "text"),
+                             "help": str(x.get("help") or "")[:300], "default": x.get("default"),
+                             "options": [str(o) for o in x.get("options") or []][:50]})
+    return {"id": mid, "name": str(m.get("name") or mid)[:60], "version": str(m.get("version") or "0")[:20],
+            "description": str(m.get("description") or "")[:500], "author": str(m.get("author") or "")[:80],
+            "url": str(m.get("url") or "")[:300] if str(m.get("url") or "").startswith(("http://", "https://")) else "",
+            "min_wavelength": str(m.get("min_wavelength") or ""), "page": {"js": js, "css": css}, "server": server,
+            "settings": settings}
+
+
+def installed_plugins():
+    out = {}
+    try:
+        names = sorted(os.listdir(PLUGINS_DIR))
+    except OSError:
+        return out
+    for pid in names:
+        base = os.path.join(PLUGINS_DIR, pid)
+        if pid.startswith(".") or not os.path.isdir(base):
+            continue
+        try:
+            with open(os.path.join(base, "plugin.json"), encoding="utf-8") as f:
+                out[pid] = check_manifest(json.load(f), base, pid)
+        except (OSError, ValueError) as e:
+            out[pid] = {"id": pid, "name": pid, "version": "?", "broken": str(e), "page": {"js": [], "css": []}, "server": None, "settings": []}
+    return out
+
+
+def vtuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v))[:4]) or (0,)
+
+
+def plugin_settings(pid, man=None, secrets=True):
+    """A plugin's settings: what was saved, else the defaults (secret ones left out for the page)."""
+    man = man or installed_plugins().get(pid) or {}
+    saved = PLUGSTATE["settings"].get(pid, {})
+    return {x["key"]: saved.get(x["key"], x["default"]) for x in man.get("settings", []) if secrets or x["type"] != "secret"}
+
+
+def save_plugin_settings(pid, values):
+    man = installed_plugins().get(pid)
+    if not man or man.get("broken"):
+        raise ValueError("no such plugin")
+    cur = dict(PLUGSTATE["settings"].get(pid, {}))
+    for x in man["settings"]:
+        if x["key"] not in (values or {}):
+            continue
+        v = values[x["key"]]
+        if x["type"] == "bool":
+            v = bool(v)
+        elif x["type"] == "number":
+            try:
+                v = float(v) if "." in str(v) else int(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"{x['label']}: a number")
+        elif x["type"] == "select":
+            if str(v) not in x["options"]:
+                raise ValueError(f"{x['label']}: one of {', '.join(x['options'])}")
+            v = str(v)
+        else:
+            v = str(v)[:2000]
+            if x["type"] == "secret" and not v:
+                continue   # (left blank: kept)
+        cur[x["key"]] = v
+    PLUGSTATE["settings"][pid] = cur
+    save_plugin_state()
+
+
+def needs_restart(pid, man):
+    """Whether this plugin's server part only changes after a restart."""
+    run = LOADED.get(pid)
+    want = bool(man and man.get("server") and not man.get("broken") and PLUGSTATE["enabled"].get(pid))
+    if want:
+        return not run or run["version"] != man["version"]
+    return bool(run and not run.get("error"))
+
+
+def plugins_view():
+    inst = installed_plugins()
+    out = []
+    for pid, m in inst.items():
+        sv = plugin_settings(pid, m)
+        out.append({**m, "enabled": bool(PLUGSTATE["enabled"].get(pid)), "restart": needs_restart(pid, m),
+                    "error": (LOADED.get(pid) or {}).get("error"),
+                    "values": {k: ("" if any(x["key"] == k and x["type"] == "secret" for x in m["settings"]) else v) for k, v in sv.items()},
+                    "secrets_set": [x["key"] for x in m.get("settings", []) if x["type"] == "secret" and sv.get(x["key"])]})
+    gone = [pid for pid in LOADED if pid not in inst and not LOADED[pid].get("error")]
+    return {"plugins": out, "sources": PLUGSTATE["sources"], "restart": any(p["restart"] for p in out) or bool(gone),
+            "default_source": DEFAULT_SOURCE, "version": VERSION}
+
+
+_SOURCES = {"at": 0, "data": None}
+
+
+def http_get(url, limit, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"too big (over {limit // 1048576 or 1} MB)")
+    return data
+
+
+def fetch_sources(force=False):
+    """Every source's plugins (asked again after 5 minutes, or when forced)."""
+    if not force and _SOURCES["data"] is not None and time.time() - _SOURCES["at"] < 300:
+        return _SOURCES["data"]
+    inst = installed_plugins()
+    out = []
+    for url in PLUGSTATE["sources"]:
+        src = {"url": url, "name": url, "plugins": []}
+        try:
+            d = json.loads(http_get(url, 2 * 1048576))
+            src["name"] = str(d.get("name") or url)[:80]
+            for x in d.get("plugins") or []:
+                if not isinstance(x, dict) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", str(x.get("id") or "")) or not x.get("download"):
+                    continue
+                have = inst.get(x["id"])
+                src["plugins"].append({
+                    "id": x["id"], "name": str(x.get("name") or x["id"])[:60], "version": str(x.get("version") or "0")[:20],
+                    "description": str(x.get("description") or "")[:500], "author": str(x.get("author") or "")[:80],
+                    "url": str(x.get("url") or "")[:300] if str(x.get("url") or "").startswith(("http://", "https://")) else "",
+                    "page": bool(x.get("page")), "server": bool(x.get("server")),
+                    "min_wavelength": str(x.get("min_wavelength") or ""),
+                    "too_new": bool(x.get("min_wavelength")) and vtuple(x["min_wavelength"]) > vtuple(VERSION),
+                    "installed": have["version"] if have else None,
+                    "update": bool(have) and vtuple(x.get("version")) > vtuple(have["version"])})
+        except Exception as e:
+            src["error"] = f"{type(e).__name__}: {e}"[:200]
+        out.append(src)
+    _SOURCES.update(at=time.time(), data=out)
+    return out
+
+
+def source_entry(source, pid):
+    d = json.loads(http_get(source, 2 * 1048576))
+    for x in d.get("plugins") or []:
+        if isinstance(x, dict) and x.get("id") == pid:
+            return x, urllib.parse.urljoin(source, str(x.get("download")))
+    raise ValueError(f"{source} doesn't list \"{pid}\"")
+
+
+def install_plugin(source, pid):
+    """Download a plugin's zip from a source and put it in place (an update keeps its settings and data)."""
+    if source not in PLUGSTATE["sources"]:
+        raise ValueError("that source isn't in the list")
+    entry, url = source_entry(source, pid)
+    if not url.startswith(("https://", "http://")):
+        raise ValueError("its download isn't a web address")
+    if entry.get("min_wavelength") and vtuple(entry["min_wavelength"]) > vtuple(VERSION):
+        raise ValueError(f"it needs Wavelength {entry['min_wavelength']} or newer")
+    data = http_get(url, 20 * 1048576, timeout=60)
+    want = str(entry.get("sha256") or "").lower()
+    if want and hashlib.sha256(data).hexdigest() != want:
+        raise ValueError("the download doesn't match the source's checksum")
+    return install_zip(data, pid)
+
+
+def install_zip(data, pid=None):
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError("the download isn't a zip")
+    names = [n for n in z.namelist() if not n.endswith("/")]
+    tops = {n.split("/")[0] for n in names}
+    prefix = next(iter(tops)) + "/" if len(tops) == 1 and "plugin.json" not in names else ""   # (zipped with or without its folder)
+    if prefix + "plugin.json" not in names:
+        raise ValueError("no plugin.json in it")
+    if sum(i.file_size for i in z.infolist()) > 100 * 1048576:
+        raise ValueError("it unpacks to over 100 MB")
+    os.makedirs(PLUGINS_DIR, exist_ok=True)
+    tmp = os.path.join(PLUGINS_DIR, f".new-{os.getpid()}-{threading.get_ident()}")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        for n in names:
+            if not n.startswith(prefix):
+                continue
+            rel = n[len(prefix):]
+            parts = rel.replace("\\", "/").split("/")
+            if not rel or rel.startswith("/") or ".." in parts or ":" in parts[0]:
+                raise ValueError(f"unsafe file name in the zip: {n}")
+            dest = os.path.join(tmp, *parts)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with z.open(n) as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+        with open(os.path.join(tmp, "plugin.json"), encoding="utf-8") as f:
+            man = check_manifest(json.load(f), tmp, pid)
+        final = os.path.join(PLUGINS_DIR, man["id"])
+        old = final + f".old-{os.getpid()}"
+        if os.path.exists(final):
+            os.rename(final, old)
+        os.rename(tmp, final)
+        shutil.rmtree(old, ignore_errors=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    PLUGSTATE["enabled"].setdefault(man["id"], True)
+    save_plugin_state()
+    _SOURCES["data"] = None
+    log(f"plugin {man['id']} {man['version']} installed" + (" - its server part starts after a restart" if man["server"] else ""))
+    return man
+
+
+def uninstall_plugin(pid):
+    base = os.path.join(PLUGINS_DIR, pid)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", pid) or not os.path.isdir(base):
+        raise ValueError("no such plugin")
+    shutil.rmtree(base)
+    PLUGSTATE["enabled"].pop(pid, None)
+    PLUGSTATE["settings"].pop(pid, None)
+    save_plugin_state()
+    _SOURCES["data"] = None
+    log(f"plugin {pid} removed (its data, if any, stays in plugin-data/{pid})")
+
+
+class PluginAPI:
+    """What a server plugin's setup(radio) gets."""
+
+    def __init__(self, pid, man):
+        self.id, self.version, self.plugin_version = pid, VERSION, man["version"]
+        self.data_dir = os.path.join(PLUGIN_DATA, pid)
+        self.folder = os.path.join(PLUGINS_DIR, pid)
+
+    def on(self, event, fn=None):
+        """radio.on("song", fn) - or @radio.on("song"). Events: song, listener, report (each gets a dict)."""
+        if event not in PLUGIN_EVENTS:
+            raise ValueError(f"no event \"{event}\" - there's {', '.join(PLUGIN_EVENTS)}")
+
+        def add(f):
+            HANDLERS.setdefault(event, []).append((self.id, f))
+            return f
+        return add(fn) if fn else add
+
+    def route(self, path, methods=("GET",)):
+        """@radio.route("/recent") - answered at /api/plugin/<id>/recent. The function gets a request dict and
+        returns a dict / list (sent as JSON), a str, bytes, or (status number, content type, body)."""
+        def add(f):
+            for meth in methods:
+                ROUTES[(self.id, meth.upper(), "/" + path.strip("/"))] = f
+            return f
+        return add
+
+    def every(self, seconds, fn):
+        """Runs fn every so many seconds (at least 5), in its own thread."""
+        def loop():
+            while True:
+                time.sleep(max(5, seconds))
+                try:
+                    fn()
+                except Exception as e:
+                    self.log(f"every {seconds} s: {type(e).__name__}: {e}")
+        threading.Thread(target=loop, daemon=True, name=f"plugin-{self.id}").start()
+
+    def settings(self):
+        return plugin_settings(self.id)
+
+    def log(self, *a):
+        log(f"plugin {self.id}:", *a)
+
+    def stations(self):
+        return [{"id": s, "name": shown_name(s, st), "collection": shown_game(st["game"]), "kind": st["kind"],
+                 "genre": st.get("genre"), "listeners": LISTENERS.get(s, 0)}
+                for s, st in LIB.stations.items() if not is_hidden(s, st)]
+
+    def now_playing(self, station_id):
+        return now_playing(station_id) if station_id in LIB.stations else None
+
+    def listeners(self):
+        return {s: n for s, n in LISTENERS.items() if n > 0}
+
+
+def load_server_plugins():
+    for pid, man in installed_plugins().items():
+        if man.get("broken") or not man.get("server") or not PLUGSTATE["enabled"].get(pid):
+            continue
+        LOADED[pid] = {"version": man["version"], "error": None}
+        try:
+            base = os.path.join(PLUGINS_DIR, pid)
+            if os.path.isdir(os.path.join(base, "lib")):
+                sys.path.append(os.path.join(base, "lib"))   # (pure-Python packages a plugin brings with it)
+            spec = importlib.util.spec_from_file_location(f"wavelength_plugin_{pid.replace('-', '_')}", os.path.join(base, man["server"]))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            if hasattr(mod, "setup"):
+                api = PluginAPI(pid, man)
+                os.makedirs(api.data_dir, exist_ok=True)
+                mod.setup(api)
+            log(f"plugin {pid} {man['version']}: server part running")
+        except Exception as e:
+            LOADED[pid]["error"] = f"{type(e).__name__}: {e}"[:300]
+            for ev in HANDLERS:
+                HANDLERS[ev] = [h for h in HANDLERS[ev] if h[0] != pid]
+            for k in [k for k in ROUTES if k[0] == pid]:
+                del ROUTES[k]
+            log(f"plugin {pid}: its server part didn't start - {LOADED[pid]['error']}")
+
+
+def plugin_event(event, data):
+    for pid, fn in HANDLERS.get(event, []):
+        def run(pid=pid, fn=fn):
+            try:
+                fn(dict(data))
+            except Exception as e:
+                log(f"plugin {pid}: \"{event}\" - {type(e).__name__}: {e}")
+        threading.Thread(target=run, daemon=True).start()
+
+
+def page_plugins():
+    """The enabled plugins' page parts: tags for the page, and what the page's plugin API is told."""
+    head, tail, info = [], [], []
+    for pid, m in installed_plugins().items():
+        if m.get("broken") or not PLUGSTATE["enabled"].get(pid) or not (m["page"]["js"] or m["page"]["css"]):
+            continue
+        v = urllib.parse.quote(m["version"])
+        head += [f'<link rel="stylesheet" href="/plugins/{pid}/{urllib.parse.quote(c)}?v={v}" data-plugin="{pid}">' for c in m["page"]["css"]]
+        tail += [f'<script src="/plugins/{pid}/{urllib.parse.quote(j)}?v={v}" data-plugin="{pid}"></script>' for j in m["page"]["js"]]
+        info.append({"id": pid, "name": m["name"], "version": m["version"], "settings": plugin_settings(pid, m, secrets=False)})
+    return head, tail, info
+
+
+def restart_radio():
+    log("restarting (for plugins)")
+    os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
 # ---- what the page watches: BOOT changes when the radio restarts, GEN when new schedules are put in use, PAGE
@@ -1944,11 +2889,13 @@ def now_playing(s, t=None):
 def station_summary(s, host):
     st = LIB.stations[s]
     if st["kind"] == "podcast":
-        return {"slug": s, "name": shown_name(s, st), "game": st["game"], "kind": "podcast", "art": station_art(st),
-                "game_logo": game_logo(st["game"]), "colors": PAL_BY_SLUG.get(s), "genre": bios().get(s, {}).get("genre") or "",
+        return {"slug": s, "name": shown_name(s, st), "game": shown_game(st["game"]), "kind": "podcast", "art": station_art(st),
+                "game_logo": game_logo(st["game"]), "colors": PAL_BY_SLUG.get(s), "genre": ovr(s).get("genre") or bios().get(s, {}).get("genre") or "",
+                "order": ovr(s).get("order"), "year": covr(st["game"]).get("year") or st.get("year", 0),
                 "episodes": len(st["songs"]), "now": None}
-    return {"slug": s, "name": shown_name(s, st), "game": st["game"], "kind": st["kind"], "loop": bool(st.get("loop")), "year": st.get("year", 0), "game_logo": game_logo(st["game"]),
-            "colors": PAL_BY_SLUG.get(s), "genre": bios().get(s, {}).get("genre") or "",
+    return {"slug": s, "name": shown_name(s, st), "game": shown_game(st["game"]), "kind": st["kind"], "loop": bool(st.get("loop")),
+            "year": covr(st["game"]).get("year") or st.get("year", 0), "game_logo": game_logo(st["game"]), "order": ovr(s).get("order"),
+            "colors": PAL_BY_SLUG.get(s), "genre": ovr(s).get("genre") or bios().get(s, {}).get("genre") or "",
             "art": station_art(st), "listeners": LISTENERS.get(s, 0), "now": now_playing(s), "stream": f"http://{host}/listen/{s}.mp3"}
 
 
@@ -2133,6 +3080,7 @@ async def stream(writer, s, icy, why="", who=""):
     INFO.wanted.add(s)  # (its songs' info is looked up first)
     # (why: the page says why it reconnected - "drift 0.93", "waited 6 s", "error"... - so a stutter can be traced)
     log(f"{st['name']}: listener joined ({LISTENERS[s]} now)" + (f" - {who}" if who else "") + (f" - reconnected: {why[:40]}" if why else ""))
+    notify("listener", {"station": shown_name(s, st), "station_id": s, "change": "joined", "listeners": LISTENERS[s], "who": who, "reconnect": why or None})
     meta_every, since_meta, last_title = 16000, 0, None
     behind_said = 0.0
     pos = time.time()  # the schedule time of the audio sent so far
@@ -2225,6 +3173,7 @@ async def stream(writer, s, icy, why="", who=""):
     finally:
         LISTENERS[s] -= 1
         log(f"{st['name']}: listener left ({LISTENERS[s]} now)")
+        notify("listener", {"station": shown_name(s, st), "station_id": s, "change": "left", "listeners": LISTENERS[s]})
 
 
 async def send_file(writer, method, headers, path):
@@ -2274,6 +3223,8 @@ async def handle(reader, writer):
     headers = {k.strip().lower(): v.strip() for k, _, v in (l.partition(":") for l in lines[1:] if l)}
     path = urllib.parse.unquote(urllib.parse.urlsplit(target).path)
     host = headers.get("host", f"localhost:{PORT}")
+    if path in ("/", "/index.html", "/api/stations"):
+        LAST_HOST["host"] = host   # (where the page is opened - webhooks' artwork links use it)
     body = b""
     if method == "POST":  # (a settings change: small JSON)
         try:
@@ -2320,7 +3271,24 @@ async def handle(reader, writer):
                 await stream(writer, s, icy, re.sub(r"[^\w .:-]", "", q.get("why", "")), who_listens(headers, q, peer))
         elif path in ("/", "/index.html"):
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "index.html"), "rb") as f:
-                reply("200 OK", "text/html; charset=utf-8", f.read())
+                page = f.read().decode("utf-8")
+            if not re.search(r"(^|&)safe=1(&|$)", urllib.parse.urlsplit(target).query):   # (?safe=1: no plugins)
+                head, tail, info = page_plugins()
+                page = page.replace("</head>", "".join(head) + "</head>", 1)
+                i = page.rfind("</body>")
+                info_js = json.dumps(info).replace("</", "<\\/")
+                page = page[:i] + f"<script>wavelength._installed({info_js});</script>" + "".join(tail) + page[i:]
+            reply("200 OK", "text/html; charset=utf-8", page)
+        elif (mp := re.fullmatch(r"/plugins/([a-z0-9][a-z0-9-]{0,39})/(.+)", path)):   # (a page plugin's files)
+            base = os.path.join(PLUGINS_DIR, mp.group(1))
+            if PLUGSTATE["enabled"].get(mp.group(1)) and plugin_file_ok(base, mp.group(2)):
+                ext = mp.group(2).rsplit(".", 1)[-1].lower()
+                with open(os.path.join(base, mp.group(2)), "rb") as fh:
+                    reply("200 OK", {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "json": "application/json",
+                                     "png": "image/png", "jpg": "image/jpeg", "svg": "image/svg+xml", "webp": "image/webp",
+                                     "woff2": "font/woff2", "html": "text/html; charset=utf-8", "mp3": "audio/mpeg"}.get(ext, "application/octet-stream"), fh.read())
+            else:
+                reply("404 Not Found", "text/plain", "not found")
         elif path in ("/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"):   # (the Home Screen app's icon)
             with open(icon_file(path[1:]), "rb") as f:
                 reply("200 OK", "image/png", f.read())
@@ -2357,7 +3325,7 @@ async def handle(reader, writer):
             # background and turn up in a later call; the page asks again every 2 s while any are missing)
             sch, now = schedules(), time.time()
             show_all = "all=1" in urllib.parse.urlsplit(target).query   # (the editor: hidden stations too)
-            ready = [s for s in LIB.stations if sch[s].ready(now) and (show_all or not ovr(s).get("hidden"))]
+            ready = [s for s in LIB.stations if sch[s].ready(now) and (show_all or not is_hidden(s, LIB.stations[s]))]
             cur_job = JOBS["current"]   # (the gear spins on the page while a job runs)
             reply("200 OK", "application/json", json.dumps({"server_time": now, "job": cur_job["label"] if cur_job else None,
                                                             "pending": len(LIB.stations) - len(ready),
@@ -2368,8 +3336,9 @@ async def handle(reader, writer):
                                                             "stations": [station_summary(s, host) for s in ready]}))
         elif method == "POST" and ADMIN_PASSWORD and not allowed() and (
                 path in ("/api/prefs", "/api/rebuild", "/api/scan", "/api/meta", "/api/jobs/cancel", "/api/lastfm", "/api/unlock",
-                         "/api/brand/logo", "/api/overrides")
-                or path.startswith("/preview/")):
+                         "/api/brand/logo", "/api/overrides", "/api/art/station", "/api/art/collection", "/api/library/config",
+                         "/api/custom", "/api/webhooks", "/api/webhooks/test", "/api/restart")
+                or path.startswith(("/preview/", "/api/plugins/", "/api/plugin/"))):
             await refused()   # (settings, jobs, the Last.fm key, review marks: only with the password, when one is set)
         elif path == "/api/brand/logo" and method == "POST":   # (Settings: a new logo - {"image": data URL} - or {"reset": true})
             try:
@@ -2385,6 +3354,163 @@ async def handle(reader, writer):
                         raise ValueError("that picture is too big (8 MB at most)")
                     await asyncio.to_thread(save_logo, data)
                 reply("200 OK", "application/json", json.dumps(brand()))
+            except (ValueError, binascii.Error) as e:
+                reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path == "/api/browse":   # (the editor's folder picker - only inside the music folder / MEDIA_ROOTS)
+            if ADMIN_PASSWORD and not allowed():
+                await refused()
+            else:
+                try:
+                    q = urllib.parse.parse_qs(urllib.parse.urlsplit(target).query)
+                    reply("200 OK", "application/json", json.dumps(await asyncio.to_thread(browse, q.get("path", [""])[0])))
+                except (ValueError, OSError) as e:
+                    reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path == "/api/library/config" and method == "POST":   # (Music folders, hand-made stations: then a scan)
+            try:
+                update_libcfg(json.loads(body or b"{}"))
+                j = enqueue("scan")
+                reply("200 OK", "application/json", json.dumps({"ok": True, "job": j["label"]}))
+            except ValueError as e:
+                reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path in ("/custom.css", "/custom.js"):   # (your own CSS / JavaScript - Settings -> Advanced)
+            kind = path.rsplit(".", 1)[1]
+            reply("200 OK", "text/css; charset=utf-8" if kind == "css" else "text/javascript; charset=utf-8", custom_code(kind))
+        elif path == "/api/custom" and method == "POST":
+            try:
+                d = json.loads(body or b"{}")
+                for kind in ("css", "js"):
+                    if isinstance(d.get(kind), str):
+                        save_custom_code(kind, d[kind])
+                reply("200 OK", "application/json", json.dumps({"ok": True}))
+            except ValueError as e:
+                reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path == "/api/custom":
+            if ADMIN_PASSWORD and not allowed():
+                await refused()
+            else:
+                reply("200 OK", "application/json", json.dumps({"css": custom_code("css"), "js": custom_code("js")}))
+        elif path == "/api/plugins":   # (Settings -> Plugins: what's installed)
+            reply("200 OK", "application/json", json.dumps(plugins_view()))
+        elif path == "/api/plugins/available":   # (what the sources offer; ?refresh=1 asks them again)
+            data = await asyncio.to_thread(fetch_sources, "refresh=1" in urllib.parse.urlsplit(target).query)
+            reply("200 OK", "application/json", json.dumps({"sources": data}))
+        elif path.startswith("/api/plugins/") and method == "POST":
+            try:
+                d = json.loads(body or b"{}")
+                act = path.rsplit("/", 1)[1]
+                if act == "install":
+                    man = await asyncio.to_thread(install_plugin, str(d.get("source") or ""), str(d.get("id") or ""))
+                    msg = f"{man['name']} {man['version']} installed"
+                elif act == "uninstall":
+                    await asyncio.to_thread(uninstall_plugin, str(d.get("id") or ""))
+                    msg = "Removed"
+                elif act == "enable":
+                    if str(d.get("id")) not in installed_plugins():
+                        raise ValueError("no such plugin")
+                    PLUGSTATE["enabled"][str(d["id"])] = bool(d.get("enabled"))
+                    save_plugin_state()
+                    msg = "On" if d.get("enabled") else "Off"
+                elif act == "settings":
+                    save_plugin_settings(str(d.get("id") or ""), d.get("values") or {})
+                    msg = "Saved"
+                elif act == "sources":
+                    srcs = [str(x).strip() for x in d.get("sources") or [] if str(x).strip()][:20]
+                    bad = [x for x in srcs if not re.match(r"https?://[^\s/]+", x)]
+                    if bad:
+                        raise ValueError(f"{bad[0]} isn't a web address (http:// or https://)")
+                    PLUGSTATE["sources"] = list(dict.fromkeys(srcs))
+                    save_plugin_state()
+                    _SOURCES["data"] = None
+                    msg = "Saved"
+                else:
+                    raise ValueError("unknown action")
+                reply("200 OK", "application/json", json.dumps({"ok": True, "msg": msg, **plugins_view()}))
+            except urllib.error.URLError as e:
+                reply("502 Bad Gateway", "application/json", json.dumps({"error": f"couldn't download it: {getattr(e, 'reason', e)}"}))
+            except (ValueError, OSError, AttributeError, KeyError, TypeError) as e:
+                reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path == "/api/restart" and method == "POST":
+            reply("200 OK", "application/json", json.dumps({"ok": True}))
+            await writer.drain()
+            asyncio.get_running_loop().call_later(0.5, restart_radio)
+        elif (mr := re.fullmatch(r"/api/plugin/([a-z0-9][a-z0-9-]{0,39})(/.*)?", path)):   # (a server plugin's own routes)
+            fn = ROUTES.get((mr.group(1), "GET" if method == "HEAD" else method, "/" + (mr.group(2) or "").strip("/")))
+            if not fn or not PLUGSTATE["enabled"].get(mr.group(1)):
+                reply("404 Not Found", "application/json", json.dumps({"error": "not found"}))
+            else:
+                try:
+                    js = json.loads(body) if body else None
+                except ValueError:
+                    js = None
+                req = {"method": method, "path": mr.group(2) or "/", "headers": headers, "body": body, "json": js,
+                       "query": {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(target).query).items()}}
+                try:
+                    res = await asyncio.to_thread(fn, req)
+                    code, ctype = 200, None
+                    if isinstance(res, tuple):
+                        code, ctype, res = res
+                    if isinstance(res, (dict, list)) or res is None:
+                        ctype, res = ctype or "application/json", json.dumps(res)
+                    elif isinstance(res, str):
+                        ctype = ctype or "text/plain; charset=utf-8"
+                    reply(f"{int(code)} {'OK' if int(code) < 400 else 'Error'}", ctype or "application/octet-stream", res)
+                except Exception as e:
+                    log(f"plugin {mr.group(1)}: {path} - {type(e).__name__}: {e}")
+                    reply("500 Internal Server Error", "application/json", json.dumps({"error": f"{type(e).__name__}: {e}"}))
+        elif path == "/api/webhooks/test" and method == "POST":
+            try:
+                hid = json.loads(body or b"{}").get("id")
+            except ValueError:
+                hid = None
+            h = next((x for x in HOOKS if x["id"] == hid), None)
+            if not h:
+                reply("404 Not Found", "application/json", json.dumps({"error": "no such webhook"}))
+            else:
+                ok, detail = await asyncio.to_thread(deliver, h, "test", {"text": f"a test from {brand()['name']} - webhooks work"})
+                reply("200 OK", "application/json", json.dumps({"ok": ok, "detail": detail}))
+        elif path == "/api/webhooks" and method == "POST":
+            try:
+                reply("200 OK", "application/json", json.dumps({"hooks": save_hooks(json.loads(body or b"{}").get("hooks"))}))
+            except (ValueError, AttributeError) as e:
+                reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path == "/api/webhooks":   # (the addresses can hold secrets - a Discord one does: only with the password, if set)
+            if ADMIN_PASSWORD and not allowed():
+                await refused()
+            else:
+                reply("200 OK", "application/json", json.dumps({"hooks": HOOKS, "events": HOOK_EVENTS}))
+        elif path == "/api/library":   # (the library editor: every station and collection, with what's been changed)
+            reply("200 OK", "application/json", json.dumps(library_view(host)))
+        elif (m6 := re.fullmatch(r"/art/custom/(station|collection)/([a-z0-9-]+\.png)", path)):
+            f = os.path.join(ART_CUSTOM[m6.group(1)], m6.group(2))
+            if os.path.isfile(f):
+                with open(f, "rb") as fh:
+                    reply("200 OK", "image/png", fh.read())
+            else:
+                reply("404 Not Found", "text/plain", "not found")
+        elif (m6 := re.fullmatch(r"/api/art/(station|collection)", path)) and method == "POST":
+            # (the editor: a logo for a station / collection - {"id" or "collection", "image": data URL} or "reset")
+            try:
+                d = json.loads(body or b"{}")
+                kind = m6.group(1)
+                key = d.get("id") if kind == "station" else d.get("collection")
+                if kind == "station" and key not in LIB.stations:
+                    raise ValueError("no such station")
+                if kind == "collection" and key not in {st["game"] for st in LIB.stations.values()}:
+                    raise ValueError("no such collection")
+                if d.get("reset"):
+                    with contextlib.suppress(OSError):
+                        os.remove(os.path.join(ART_CUSTOM[kind], f"{slug(key) if kind == 'collection' else key}.png"))
+                    _ART["t"] = 0
+                else:
+                    m = re.match(r"data:image/[a-z0-9.+-]+;base64,(.+)$", str(d.get("image") or ""), re.S)
+                    if not m:
+                        raise ValueError("send a picture")
+                    data = base64.b64decode(m.group(1))
+                    if len(data) > 8 * 1024 * 1024:
+                        raise ValueError("that picture is too big (8 MB at most)")
+                    await asyncio.to_thread(save_custom_art, kind, key, data)
+                st = LIB.stations.get(key) if kind == "station" else None
+                reply("200 OK", "application/json", json.dumps({"ok": True, "art": station_art(st) if st else game_logo(key)}))
             except (ValueError, binascii.Error) as e:
                 reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
         elif path == "/api/overrides" and method == "POST":   # (the library editor's changes)
@@ -2434,6 +3560,7 @@ async def handle(reader, writer):
             with open(os.path.join(CACHE, "reports.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
             log(f"PROBLEM REPORTED - {rec['who']} - station {rec['station'] or '-'}" + (f" - \"{rec['note']}\"" if rec["note"] else ""))
+            notify("report", {"station": rec["station"], "who": rec["who"], "note": rec["note"]})
             for e in rec["events"][-12:]:
                 log(f"    {e}")
             reply("200 OK", "application/json", json.dumps({"ok": True, "at": when.strftime("%-I:%M %p, %a %b %-d")}))
@@ -2519,7 +3646,7 @@ async def handle(reader, writer):
             st = LIB.stations.get(m2.group(1))
             f = os.path.join(ART_STATIONS, f"{m2.group(1)}.{m2.group(2)}")
             if m2.group(2) == "svg" and st:
-                reply("200 OK", "image/svg+xml", tile_svg(st))
+                reply("200 OK", "image/svg+xml", tile_svg(dict(st, name=shown_name(st["slug"], st))))
             elif st and os.path.exists(f):
                 with open(f, "rb") as fh:
                     reply("200 OK", {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[m2.group(2)], fh.read())
@@ -2540,9 +3667,9 @@ async def handle(reader, writer):
             else:
                 reply("404 Not Found", "text/plain", "not found")
         elif path == "/stations.m3u":
-            body = "#EXTM3U\n" + "".join(f"#EXTINF:-1,{shown_name(s, st)} ({st['game']})\nhttp://{host}/listen/{s}.mp3\n"
-                                         for s, st in sorted(LIB.stations.items(), key=lambda kv: (kv[1]["game"], shown_name(*kv)))
-                                         if st["kind"] != "podcast" and not ovr(s).get("hidden"))
+            body = "#EXTM3U\n" + "".join(f"#EXTINF:-1,{shown_name(s, st)} ({shown_game(st['game'])})\nhttp://{host}/listen/{s}.mp3\n"
+                                         for s, st in sorted(LIB.stations.items(), key=lambda kv: (shown_game(kv[1]["game"]), shown_name(*kv)))
+                                         if st["kind"] != "podcast" and not is_hidden(s, st))
             reply("200 OK", "audio/x-mpegurl", body)
         else:
             reply("404 Not Found", "text/plain", "not found")
@@ -2833,6 +3960,8 @@ async def main():
     os.makedirs(CACHE, exist_ok=True)
     LOOP = asyncio.get_running_loop()
     threading.Thread(target=job_worker, daemon=True).start()
+    threading.Thread(target=song_watch, daemon=True).start()
+    await asyncio.to_thread(load_server_plugins)
     # (up at once from the station list saved by the last scan - reading the NAS through Docker can take
     # minutes, and the page used to wait for it - then the NAS is read in the background for changes)
     LIB.scanning = False

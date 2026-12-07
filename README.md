@@ -62,6 +62,7 @@ services:
     volumes:
       - /path/to/Music:/music  # your music
       - ./cache:/cache             # the radio's working data
+      # - /path/to/More Music:/media/more   # more music, for the library editor (optional)
     restart: unless-stopped
 ```
 
@@ -202,6 +203,82 @@ In the page's **Settings → Your radio**:
 
 All three are saved on the radio, so every device sees them, and need the password if you've set `ADMIN_PASSWORD`.
 
+### Editing your library
+
+**Settings → Library → Edit** lists your collections; tap one, then any of its stations.
+
+- **A collection:** its name, its year (which sorts the collections, newest first), a logo, and Hide (all its stations
+  leave the page).
+- **Its stations:** in the order they're shown - **Move up** / **Move down** to change it, **Back to A-Z order** to
+  undo.
+- **A station:** its name, a logo, its **type**, its genre (for the Genres tab) and Hide. The type is detected from
+  its files - songs with station audio between them make a *Full station*, mostly songs *Shuffle*, and so on - and
+  you can choose another: Full station, Shuffle, Talk, Podcast, In order, or Looping broadcast. A new type gets a new
+  timetable within seconds, while the station keeps playing.
+
+Changes are kept on the radio (`cache/overrides.json`, uploaded logos in `cache/art/custom/`), apart from your music
+folder - its files and folder names are never touched, and each change can be put back. A station keeps its
+favorites and schedule however it's renamed. A hidden station leaves the page and the playlist, but a link to it keeps
+working. Editing needs the password if `ADMIN_PASSWORD` is set.
+
+### More music: other folders and stations of your own
+
+In the library editor (**Settings → Library → Edit**):
+
+- **Music folders** - add more folders to read the same way as the main one (a folder per collection, a folder per
+  station inside). **Remove** stops reading one (its files aren't touched).
+- **New station** - a station made from any folders and/or `.m3u` playlists, all shuffled together. Folders count
+  with their subfolders, so an `Artist / Album / 01 Track.mp3` tree works: its songs are named "Artist - Track" from
+  the folders. Give it a name and a collection (an existing one or a new one), and optionally a folder of clips for
+  each kind of station audio - idents, DJ talk, ads and so on - to play between songs like the GTA stations do. A
+  playlist's entries can be relative to it or full paths; ones that aren't there (or are web links) are skipped, and
+  the station shows how many were found. A hand-made station can be changed or deleted later; its music never is.
+
+After either, the library is read again (a minute or two on a big one); the page shows what's being added.
+
+**Which folders can be used:** the main music folder, and the folders listed in `MEDIA_ROOTS` - nothing else on the
+computer can be browsed or read. In Docker it's `/media`: mount what you want under it, e.g. add
+`- "/nas/More Music:/media/more"` to the Compose file's `volumes` (or `-v "/nas/More Music:/media/more"` to
+`docker run`). Without Docker, set `MEDIA_ROOTS` to the folders (separated by `:`, or `;` on Windows).
+
+### Themes, custom code and webhooks
+
+- **Your own themes** - **Settings → More themes → New theme**: a name and four colours (background, surface,
+  text, accent); the page changes as you pick them, and the rest of the colours are worked out from those four.
+  **Export** saves a theme as a small `.json` file (and copies it) for someone else to **Import**.
+- **Custom CSS & JavaScript** - **Settings → Advanced**: added to the page on every device, served as `/custom.css`
+  and `/custom.js` (the JavaScript runs after the page has loaded). If it ever breaks the page, open
+  `http://<radio>/?safe=1` - both are left out - and fix it there.
+- **Webhooks** - **Settings → Advanced → Webhooks**: the radio POSTs to an address when something happens:
+  - **New song** on a station someone's listening to (title, artist, album, year, cover, station),
+  - **Listener in / out** (station, how many now, the device),
+  - **Problem reported**.
+
+  Format **JSON** sends `{"event": "song" | "listener" | "report" | "test", "radio": ..., "time": ..., ...}` - for
+  Home Assistant (a webhook trigger), Node-RED or your own scripts. **Discord** sends a message: paste a channel's
+  webhook address (Channel settings → Integrations → Webhooks). **Send a test** shows whether it got through.
+  Addresses are only shown to someone who can change the radio (they can hold secrets).
+
+### Plugins
+
+**Settings → Plugins** works like Stash's or Jellyfin's:
+
+- **Installed**: switch a plugin on or off, change its **Settings**, **Update** it, or **Uninstall** it.
+- **Available**: what your sources offer, with **Install**.
+- **Sources**: addresses of plugin lists. The official one,
+  [Wavelength-plugins](https://github.com/OpenSourceLuffy/Wavelength-plugins), is there to start with.
+
+There are two kinds of plugin part:
+
+- **Page plugins** run in the listener's browser and show up when the page is reloaded.
+- **Server plugins** run on the radio, as Python with the same access the radio has. Only install them from authors
+  you trust. They start and stop when the radio restarts, and the Plugins screen has a **Restart now** button for
+  that.
+
+`/?safe=1` leaves plugins out as well as custom code. Plugins are kept in `cache/plugins/`, and their data in
+`cache/plugin-data/`. To write your own, see the
+[Wavelength-plugins README](https://github.com/OpenSourceLuffy/Wavelength-plugins#writing-a-plugin).
+
 #### GTA mode
 
 For a library of GTA radio stations: the GTA games' own themes (and "Match the Game"), GTA VI and GTA V first with
@@ -215,7 +292,8 @@ collection gets its own shelf, newest first.
 | `TZ` | The radio's time zone, e.g. `America/New_York` - schedules, night-time DJ lines and the log use it. Default `UTC`. (`RADIO_TZ` also works and wins over `TZ`.) |
 | `PUID` / `PGID` | Docker only: the user and group the radio runs as, default `1000` / `1000`. It needs to be able to read your music; its cache (and song side files, if switched on) belong to this user. `PUID=0` runs it as root. |
 | `LASTFM_API_KEY` | Optional. A free [Last.fm API key](https://www.last.fm/api/account/create) for artist bios, genre tags and similar artists. Can also be pasted into the page's Settings. |
-| `ADMIN_PASSWORD` | Optional. When set, changing the radio - settings, favorites, theme, scans and other jobs, the Last.fm key - needs this password, asked for once on each device (Settings shows **Unlock** / **Lock**). Listening and "Report a problem" never need it. Unset: anyone who can open the page can change things. |
+| `ADMIN_PASSWORD` | Optional. When set, changing the radio - settings, favorites, theme, scans and other jobs, the Last.fm key, custom code, webhooks, plugins - needs this password, asked for once on each device (Settings shows **Unlock** / **Lock**). Listening and "Report a problem" never need it. Unset: anyone who can open the page can change things. |
+| `MEDIA_ROOTS` | Where more music can come from - the library editor's Music folders and hand-made stations. In Docker `/media` (mount folders under it); without Docker, folders separated by `:` (`;` on Windows). |
 | `PORT` | The port inside the container / on this computer. Default `8781`. |
 
 Everything else - theme, favorites, how often ads / idents / DJs come up (Settings → Station mix), the nightly scan,
@@ -319,7 +397,13 @@ The page and API:
 | `/api/report` | "Report a problem" (POST) |
 | `/api/health` | the version and whether it's up - Docker's health check uses it |
 | `/api/brand/logo` | a new logo (POST `{"image": "<data URL>"}`, or `{"reset": true}`) |
-| `/api/overrides` | your changes to stations, kept apart from the music folder: `{"stations": {"<id>": {"name": "...", "hidden": true}}}` (GET / POST) - the library editor's base. A station's id is in its link; renaming it here keeps its favorites and schedule. A hidden station is left out of the page and playlist but still streams |
+| `/api/library` | the library editor's view: every collection and station, hidden ones too, with what's been changed |
+| `/api/overrides` | the editor's changes, kept apart from the music folder (GET / POST): `{"stations": {"<id>": {"name", "kind", "genre", "order", "hidden"}}, "collections": {"<folder name>": {"name", "year", "hidden"}}}` - `""` / `null` / `false` puts one back. A station's id is in its link |
+| `/api/art/station`, `/api/art/collection` | a logo from the editor (POST `{"id"` or `"collection", "image": "<data URL>"}`, or `"reset": true`) |
+| `/api/plugins` | installed plugins; `/api/plugins/available` lists what the sources offer; POST `/api/plugins/install`, `uninstall`, `enable`, `settings` and `sources` change them; POST `/api/restart` restarts the radio |
+| `/api/plugin/<id>/…` | a server plugin's own routes |
+| `/custom.css`, `/custom.js` | your own CSS / JavaScript; `/api/custom` reads and saves them (GET / POST `{"css", "js"}`) |
+| `/api/webhooks` | the webhooks (GET / POST `{"hooks": [{"url", "format": "json" \| "discord", "events": [...], "enabled"}]}`); `/api/webhooks/test` sends a test (POST `{"id"}`) |
 
 ## Releasing (for the maintainer)
 
