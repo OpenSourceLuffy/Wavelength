@@ -1,0 +1,7 @@
+# The radio's working data (schedules, song info, artwork, converted clips) - rebuilt by the server
+cache/
+# Your settings (music folder, Last.fm key)
+.env
+.DS_Store
+__pycache__/
+*.pyc

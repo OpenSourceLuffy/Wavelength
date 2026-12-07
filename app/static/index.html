@@ -1,0 +1,2088 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wavelength">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<title>Radio</title>
+<script>/* (the theme from Settings, before anything is drawn - no flash of the wrong one) */
+try { const t = JSON.parse(localStorage.getItem("gta-theme-now") || '"system"'); if (t && t !== "system") document.documentElement.dataset.theme = t;
+  if (t === "station") { const v = JSON.parse(localStorage.getItem("gta-theme-vars") || "{}"); for (const k in v) document.documentElement.style.setProperty(k, v[k]); } } catch (e) {}
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --bg-2: #f2f2f7; --card: #ffffff; --ink: #1c1c1e; --ink-2: #6e6e73; --ink-3: #aeaeb2;
+  --line: rgba(60, 60, 67, .18); --accent: #fa233b; --bar: rgba(249, 249, 249, .82); --tile: #e5e5ea;
+  --shadow: 0 6px 18px rgba(0, 0, 0, .14);
+}
+/* (the theme: the phone's own (System), or Light / Dark from Settings - data-theme on <html>) */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --bg: #000000; --bg-2: #1c1c1e; --card: #1c1c1e; --ink: #f5f5f7; --ink-2: #98989d; --ink-3: #636366;
+    --line: rgba(84, 84, 88, .55); --accent: #fa2d48; --bar: rgba(30, 30, 32, .82); --tile: #2c2c2e;
+    --shadow: 0 6px 18px rgba(0, 0, 0, .5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #000000; --bg-2: #1c1c1e; --card: #1c1c1e; --ink: #f5f5f7; --ink-2: #98989d; --ink-3: #636366;
+    --line: rgba(84, 84, 88, .55); --accent: #fa2d48; --bar: rgba(30, 30, 32, .82); --tile: #2c2c2e;
+    --shadow: 0 6px 18px rgba(0, 0, 0, .5);
+  }
+}
+
+/* (the game themes - colours from each game's own HUD, the GTA Wiki's GTA VI theme and the game's logo) */
+:root[data-theme="gta1"], [data-theme="gta1"] { color-scheme: dark; --bg: #0c0904; --bg-2: #1e170a; --card: #1e170a; --ink: #fff6d8; --ink-2: #cbbb8c; --ink-3: #6f6345; --line: rgba(237,172,4,.22); --accent: #edac04; --on-accent: #1a1200; --bar: #1e170ad9; --logo-hi: #1e170a; --logo-lo: #0c0904; --tile: #1e170a; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: radial-gradient(90% 55% at 15% -5%, rgba(237,172,4,.38), transparent 70%), radial-gradient(60% 40% at 95% 0%, rgba(253,34,40,.22), transparent 70%); }
+:root[data-theme="gta2"], [data-theme="gta2"] { color-scheme: dark; --bg: #0f0d1f; --bg-2: #1e1b37; --card: #1e1b37; --ink: #ece6d0; --ink-2: #aaa4c6; --ink-3: #5b5680; --line: rgba(138,53,151,.32); --accent: #d23a44; --on-accent: #ffffff; --bar: #1e1b37d9; --logo-hi: #1e1b37; --logo-lo: #0f0d1f; --tile: #1e1b37; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: linear-gradient(180deg, rgba(56,52,103,.95), rgba(56,52,103,0) 100%), radial-gradient(70% 50% at 90% 0%, rgba(138,53,151,.45), transparent 70%); }
+:root[data-theme="gta3"], [data-theme="gta3"] { color-scheme: dark; --bg: #0b0d10; --bg-2: #181c22; --card: #181c22; --ink: #dde2e8; --ink-2: #909bab; --ink-3: #4f5864; --line: rgba(89,115,150,.30); --accent: #7d9cc6; --on-accent: #0b0d10; --bar: #181c22d9; --logo-hi: #181c22; --logo-lo: #0b0d10; --tile: #181c22; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: linear-gradient(180deg, rgba(89,115,150,.42), rgba(89,115,150,0) 100%), radial-gradient(50% 35% at 90% 0%, rgba(186,101,50,.25), transparent 70%); }
+:root[data-theme="vc"], [data-theme="vc"] { color-scheme: dark; --bg: #120820; --bg-2: #231337; --card: #231337; --ink: #fff0fb; --ink-2: #d2abd9; --ink-3: #7a5a8e; --line: rgba(246,145,225,.25); --accent: #ff5fc8; --on-accent: #ffffff; --bar: #231337d9; --logo-hi: #231337; --logo-lo: #120820; --tile: #231337; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: linear-gradient(180deg, rgba(96,188,237,.40) 0%, rgba(246,145,225,.42) 32%, rgba(255,140,80,.22) 62%, rgba(255,140,80,0) 100%); }
+:root[data-theme="sa"], [data-theme="sa"] { color-scheme: dark; --bg: #0f0d08; --bg-2: #1f1c13; --card: #1f1c13; --ink: #f3ead3; --ink-2: #b9ac89; --ink-3: #6b6248; --line: rgba(227,192,102,.22); --accent: #e3c066; --on-accent: #1a1405; --bar: #1f1c13d9; --logo-hi: #1f1c13; --logo-lo: #0f0d08; --tile: #1f1c13; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: linear-gradient(180deg, rgba(227,140,60,.34) 0%, rgba(227,192,102,.18) 40%, rgba(61,111,48,.16) 70%, rgba(61,111,48,0) 100%); }
+:root[data-theme="lcs"], [data-theme="lcs"] { color-scheme: dark; --bg: #0c0707; --bg-2: #1d1111; --card: #1d1111; --ink: #f6e9e9; --ink-2: #c29c9c; --ink-3: #6e4a4a; --line: rgba(239,34,45,.25); --accent: #ef222d; --on-accent: #ffffff; --bar: #1d1111d9; --logo-hi: #1d1111; --logo-lo: #0c0707; --tile: #1d1111; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: radial-gradient(100% 60% at 50% -10%, rgba(239,34,45,.42), transparent 70%); }
+:root[data-theme="vcs"], [data-theme="vcs"] { color-scheme: dark; --bg: #061a1f; --bg-2: #0e2b32; --card: #0e2b32; --ink: #eafcff; --ink-2: #a0cad0; --ink-3: #4f7880; --line: rgba(96,188,237,.25); --accent: #f074be; --on-accent: #ffffff; --bar: #0e2b32d9; --logo-hi: #0e2b32; --logo-lo: #061a1f; --tile: #0e2b32; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: linear-gradient(180deg, rgba(4,195,170,.35) 0%, rgba(240,116,190,.28) 45%, rgba(240,116,190,0) 100%); }
+:root[data-theme="gta4"], [data-theme="gta4"] { color-scheme: dark; --bg: #111213; --bg-2: #1f2123; --card: #1f2123; --ink: #e1e1e1; --ink-2: #8c8c8c; --ink-3: #646464; --line: rgba(225,225,225,.12); --accent: #4a94a0; --on-accent: #ffffff; --bar: #1f2123d9; --logo-hi: #1f2123; --logo-lo: #111213; --tile: #1f2123; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: linear-gradient(180deg, rgba(74,148,160,.30), rgba(74,148,160,0) 100%), radial-gradient(45% 30% at 92% 0%, rgba(206,169,13,.20), transparent 70%); }
+:root[data-theme="eflc"], [data-theme="eflc"] { color-scheme: dark; --bg: #0e0810; --bg-2: #1e1222; --card: #1e1222; --ink: #f7eaf3; --ink-2: #c5a7c8; --ink-3: #6c5470; --line: rgba(201,36,136,.28); --accent: #e0399e; --on-accent: #ffffff; --bar: #1e1222d9; --logo-hi: #1e1222; --logo-lo: #0e0810; --tile: #1e1222; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: radial-gradient(80% 55% at 10% -5%, rgba(201,36,136,.45), transparent 70%), radial-gradient(70% 50% at 95% 0%, rgba(128,159,215,.35), transparent 70%); }
+:root[data-theme="gta5"], [data-theme="gta5"] { color-scheme: dark; --bg: #0a0b0a; --bg-2: #181a18; --card: #181a18; --ink: #f0f0f0; --ink-2: #9b9b9b; --ink-3: #555555; --line: rgba(255,255,255,.12); --accent: #72cc72; --on-accent: #0a1a0a; --bar: #181a18d9; --logo-hi: #181a18; --logo-lo: #0a0b0a; --tile: #181a18; --shadow: 0 6px 18px rgba(0,0,0,.5); --wash: linear-gradient(180deg, rgba(10,11,10,0) 0%, #0a0b0a 100%), linear-gradient(90deg, rgba(101,180,212,.32), rgba(171,237,171,.26) 50%, rgba(255,163,87,.32)); }
+/* (GTA VI: the app icon's pink and magenta at the top, fading into a deep night blue - 2026-12-03) */
+:root[data-theme="gta6"], [data-theme="gta6"] { color-scheme: dark; --bg: #0e1642; --bg-2: #1d2766; --card: #1d2766; --ink: #fff0f8; --ink-2: #f6bfe0; --ink-3: #8a8fc4; --line: rgba(255,120,190,.20); --accent: #ff4fa3; --on-accent: #1d0614; --bar: #1d2766e6; --logo-hi: #1d2766; --logo-lo: #0e1642; --tile: #1d2766; --shadow: 0 6px 18px rgba(0,0,10,.5); --wash: linear-gradient(180deg, rgba(255,79,163,.72) 0%, rgba(214,52,150,.58) 24%, rgba(150,44,150,.45) 46%, rgba(70,40,140,.30) 70%, rgba(14,22,66,0) 100%); }
+:root[data-theme="station"] { color-scheme: dark; }   /* (Match the Station: its colours are set on <html>) */
+body { position: relative; }
+/* (the theme's wash stays behind the page while it scrolls - it used to scroll away, and with it the second colour) */
+body::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: max(460px, 62vh); background: var(--wash, none); pointer-events: none; z-index: -1; }
+.pill:not(.ghost):not(.is-muted) { color: var(--on-accent, #fff); }
+.controls .pill:not(.is-muted):not(.ghost) { color: #000; }   /* (Now Playing's big white button stays black on white) */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { background: transparent; }   /* (the page colour is on <html>, so a theme's wash - behind the content - shows) */
+body {
+  font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased; padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+button { font: inherit; color: inherit; }
+img { display: block; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+
+/* header */
+header { padding: calc(18px + env(safe-area-inset-top)) 0 6px; }
+.eyebrow { color: var(--ink-2); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+h1 { font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 12px; }
+.seg { display: inline-flex; background: var(--bg-2); border-radius: 9px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 7px; font-size: 14px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+
+/* shelves */
+section { margin-top: 26px; }
+.shelf-head { display: flex; align-items: baseline; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; margin-bottom: 10px; }
+h2 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
+.shelf-head .sub { color: var(--ink-2); font-size: 13px; }
+.pending { color: var(--ink-2); font-size: 14px; margin: 4px 0 12px; }
+/* (a game's logo over its shelf, with the shelf's kind beside it) */
+.shelf-head:has(h2.gh) { align-items: center; }
+.shelf-head h2.gh { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gh img { height: 58px; width: auto; max-width: 210px; object-fit: contain; object-position: left bottom; flex: none; }
+.gh .kind { font-size: 20px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+:root[data-theme="light"] .gh img { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) .gh img { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); } }
+.row {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 158px; gap: 14px;
+  /* (scrolled like Modern UI's rows: the phone's own swipe and momentum, no snapping - a flick glides and
+     stops where it slows, 2026-12-02) */
+  overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch;
+  margin: -4px -16px 0; padding: 6px 16px 6px; scrollbar-width: none;  /* (room for the playing ring: 3 px + 2 px gap) */
+}
+.row::-webkit-scrollbar { display: none; }
+@media (min-width: 900px) { .row { grid-auto-columns: 188px; } }
+.tile { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; min-width: 0; }
+/* (each row's layout and drawing kept to itself - a change in one doesn't redo the page) */
+.row { contain: layout paint; }
+/* (a looping row: one long empty strip to scroll over, its few tiles placed on top) */
+.row.loop { display: block; }
+.row.loop .track { position: relative; min-height: 200px; }
+.row.loop .tile { position: absolute; top: 0; width: 158px; }
+@media (min-width: 900px) { .row.loop .tile { width: 188px; } }
+.art {
+  position: relative; aspect-ratio: 1; width: 100%; border-radius: 10px; overflow: hidden;
+  background: var(--tile); box-shadow: var(--shadow);
+}
+.art img { width: 100%; height: 100%; object-fit: cover; }
+.art img.logo { object-fit: contain; padding: 14%; background: radial-gradient(circle at 30% 20%, var(--logo-hi, #3a3a3c), var(--logo-lo, #111)); }
+/* (a logo's tile follows the theme: game themes use their own shades; Light a soft grey, with a thin dark edge on
+   each logo so white lettering - Channel X, FlyLo... - still reads) */
+:root[data-theme="light"] { --logo-hi: #f7f7fa; --logo-lo: #d8d8de; }
+:root[data-theme="light"] .art img.logo { filter: drop-shadow(0 0 .6px rgba(0,0,0,.9)) drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) { --logo-hi: #f7f7fa; --logo-lo: #d8d8de; }
+  :root:not([data-theme]) .art img.logo { filter: drop-shadow(0 0 .6px rgba(0,0,0,.9)) drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
+}
+.tile .live {
+  position: absolute; left: 8px; bottom: 8px; display: none; align-items: center; gap: 5px;
+  background: rgba(0, 0, 0, .62); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 6px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.tile.playing .live { display: inline-flex; }
+.tile.playing .art { outline: 3px solid var(--accent); outline-offset: 2px; }
+.t-name { font-size: 14px; font-weight: 600; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-sub { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 10px; }
+.bars i { width: 2px; background: currentColor; border-radius: 1px; animation: eq .9s ease-in-out infinite; }
+.bars i:nth-child(2) { animation-delay: -.3s; } .bars i:nth-child(3) { animation-delay: -.6s; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 10px; } }
+.paused .bars i { animation: none; height: 4px; }
+
+/* mini player */
+.mini {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom));
+  width: min(720px, calc(100% - 20px)); display: none; align-items: center; gap: 12px;
+  background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-radius: 14px; padding: 8px 8px 8px 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, .25); z-index: 17;  /* (above a podcast's page, below Now Playing) */
+}
+.mini.show { display: flex; }
+.mini .open { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+.mini img { width: 46px; height: 46px; border-radius: 7px; object-fit: cover; background: var(--tile); flex: none; }
+.mini .txt { min-width: 0; }
+.mini .t1 { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .t2 { color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill {
+  border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px;
+  padding: 9px 16px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; flex: none;
+}
+.pill.ghost { background: var(--bg-2); color: var(--ink); }
+.brand-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 10px; }
+.brand-row input { flex: 1 1 180px; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); }
+.brand-logo { width: 56px; height: 56px; border-radius: 13px; object-fit: cover; flex: none; box-shadow: 0 0 0 1px var(--line); }
+.np-report { margin: 28px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.np-report small { flex: 1 1 100%; opacity: .6; font-size: 12px; }
+.np-report .np-opt:disabled { opacity: .5; }
+.report-msg { font-size: 13px; opacity: .85; }
+.pill .ic { width: 1.25em; height: 1.25em; flex: none; }
+.pill.icon-only { padding-left: 14px; padding-right: 14px; }
+.pill.icon-only .ic { width: 1.5em; height: 1.5em; }
+.pill.is-muted { background: var(--ink-3); color: #fff; }   /* (muted: a grey button - the red one means sound on) */
+
+/* now playing */
+.np {
+  position: fixed; inset: 0; z-index: 20; display: none; overflow-y: auto; overscroll-behavior: contain;
+  background: #111; color: #fff;
+}
+.np.show { display: block; }
+/* (the sheets slide up to open; swipe one down - from its top - to close it, or tap Done) */
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+.np.show, .pod.show { animation: sheet-up .32s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .np.show, .pod.show { animation: none; } }
+.grab { position: absolute; top: calc(6px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .4); z-index: 3; pointer-events: none; }
+.pod .grab { background: var(--ink-3); }
+.np .bgart { position: fixed; inset: -60px; background-size: cover; background-position: center; filter: blur(60px) saturate(160%) brightness(.55); transform: scale(1.1); }
+.np .inner { position: relative; max-width: 560px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 22px calc(40px + env(safe-area-inset-bottom)); }
+.np .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+.np .station { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.np .station img { width: 34px; height: 34px; border-radius: 7px; object-fit: cover; background: #333; }
+.np .station .s1 { font-weight: 700; font-size: 15px; }
+.np .station .s2 { font-size: 12px; opacity: .75; display: flex; align-items: center; gap: 6px; }
+.livebadge { background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: .04em; }
+.np .done { border: 0; background: rgba(255, 255, 255, .18); color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.np .big { width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, .55); background: #222; transition: transform .35s ease; }
+.np .big img { width: 100%; height: 100%; object-fit: cover; }
+.np .big img.logo { object-fit: contain; padding: 14%; background: radial-gradient(circle at 30% 20%, #3a3a3c, #111); }
+.np.paused .big { transform: scale(.88); }
+.np .meta { margin-top: 22px; }
+.np .title { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.np .artist { font-size: 18px; opacity: .78; margin-top: 2px; }
+.np .album { font-size: 13px; opacity: .6; margin-top: 6px; }
+.prog { margin-top: 18px; }
+.prog .track { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.prog .fill { height: 100%; background: rgba(255, 255, 255, .85); width: 0; }
+.prog .times { display: flex; justify-content: space-between; font-size: 12px; opacity: .6; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.controls { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 18px 0 6px; }
+.controls .pill { font-size: 17px; padding: 12px 34px; background: #fff; color: #000; }
+.controls .pill.is-muted { background: rgba(255, 255, 255, .28); color: #fff; }
+/* (back / next station: chevron pills the mute button's height, in line with it - not track-skip symbols) */
+.stbtn { display: grid; place-items: center; height: 50px; width: 72px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .16);
+  color: inherit; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.stbtn svg { width: 26px; height: 26px; }
+.stbtn:active { background: rgba(255, 255, 255, .3); }
+.controls #npBtn { height: 50px; padding-top: 0; padding-bottom: 0; }   /* (the same height as the arrows beside it) */
+.np-opts { display: flex; justify-content: center; gap: 10px; margin: 14px 0 0; }
+.np-opt { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px;
+  background: rgba(255, 255, 255, .14); color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.np-opt svg { width: 17px; height: 17px; }
+.np-opt.on { background: #fff; color: #000; }
+.np h3 { font-size: 18px; margin: 28px 0 8px; }
+/* (Last.fm: the song's tags, the artist's bio - 4 lines, tap for all - and similar artists; the ones your stations
+   play are buttons that tune in) */
+/* (Lyrics, Apple Music style: full screen over Now Playing - the song's art blurred behind, a small cover and
+   names at the top, big lines with the one being sung bright and the rest dimmer and blurred the further away
+   they are; a hand-scroll shows every line sharp for a few seconds. Progress and the buttons stay at the bottom.) */
+.lyrv { position: fixed; inset: 0; z-index: 23; color: #fff; display: flex; flex-direction: column; overflow: hidden; background: #111; }
+.lyrv[hidden] { display: none; }
+.lyrv-bg { position: absolute; inset: -60px; background-size: cover; background-position: center; filter: blur(60px) saturate(160%) brightness(.55); transform: scale(1.1); }
+.lyrv > :not(.lyrv-bg) { position: relative; }
+.lyrv-grab { position: absolute; top: calc(env(safe-area-inset-top) + 6px); left: 50%; margin-left: -19px; width: 38px; height: 5px;
+  border-radius: 3px; background: rgba(255, 255, 255, .4); z-index: 2; }
+.lyrv-top { display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 16px) 24px 8px; }
+.lyrv-top img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: #333; flex: none; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.lyrv-meta { min-width: 0; }
+.lyrv-meta .t1 { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyrv-meta .t2 { font-size: 15px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyrv-lines { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px; scroll-behavior: smooth; scrollbar-width: none;
+  mask-image: linear-gradient(180deg, transparent 0, #000 40px, #000 calc(100% - 60px), transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 40px, #000 calc(100% - 60px), transparent 100%); }
+.lyrv-lines::-webkit-scrollbar { display: none; }
+.lyrv-lines::before { content: ""; display: block; height: 28vh; }
+.lyrv-lines::after { content: ""; display: block; height: 45vh; }
+/* (the blur is the text's own soft shadow, not a filter: a filter makes each line a layer of its own, and the
+   iPhone left a thin coloured line at a layer's edge - seen between lines, 2026-12-03) */
+.lyrv-lines p { margin: 0; padding: 12px 0; font-size: 32px; font-weight: 800; line-height: 1.18; letter-spacing: -.3px;
+  color: rgba(255, 255, 255, .3); transition: color .45s, text-shadow .45s; }
+.lyrv-lines p.on { color: #fff; text-shadow: none !important; }
+.lyrv-lines.hand p { color: rgba(255, 255, 255, .45) !important; text-shadow: none !important; }
+.lyrv-lines.hand p.on { color: #fff !important; }
+.lyrv-lines.plain p { color: rgba(255, 255, 255, .9); font-size: 24px; font-weight: 700; padding: 4px 0; }
+.lyrv-lines .src { font-size: 15px; font-weight: 700; opacity: .45; padding: 22px 0 0; }
+/* (the controls lie over the bottom of the lyrics and fade away after a few seconds - a tap brings them back) */
+.lyrv .lyrv-bot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 34px 24px calc(env(safe-area-inset-bottom) + 18px);
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .38) 38%); transition: transform .35s ease, opacity .35s ease; }
+.lyrv.idle .lyrv-bot { transform: translateY(65%); opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .lyrv .lyrv-bot { transition: opacity .2s; } .lyrv.idle .lyrv-bot { transform: none; } }
+.lyrv-bot .np-opts { margin-top: 10px; }
+.np-opts .np-opt.on svg path + path, .lyrv .np-opt.on svg path + path { stroke: #fff; }
+.np-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.np-tags span, .np-sim span, .np-sim button { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .14); color: inherit; border: 0; font-family: inherit; }
+.np-bio { font-size: 15px; line-height: 1.45; opacity: .85; margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.np-bio.open { display: block; }
+.np-sim { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.np-sim .lbl { width: 100%; font-size: 13px; opacity: .6; background: none; padding: 0; }
+.np-sim button { background: #fff; color: #000; font-weight: 600; cursor: pointer; }
+/* (Up Next / Recently Played: the heading with an arrow opens / closes its list) */
+.np-sec { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: inherit; font: inherit; padding: 4px 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.np-sec .chev { width: 20px; height: 20px; opacity: .7; transition: rotate .2s; }
+.np-sec.closed .chev { rotate: -90deg; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.list img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: #333; flex: none; }
+.list .l1 { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list .l2 { font-size: 13px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list .when { margin-left: auto; font-size: 12px; opacity: .6; flex: none; padding-left: 8px; }
+.list .m { min-width: 0; }
+.note { color: var(--ink-2); font-size: 13px; margin-top: 30px; }
+.note a { color: var(--accent); }
+.empty { opacity: .6; font-size: 14px; }
+
+/* podcasts: the episode list and the player's seek bar / skip buttons */
+.pod { position: fixed; inset: 0; z-index: 15; display: none; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+.pod.show { display: block; }
+.pod-in { max-width: 760px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom)); }
+.pod-top { display: flex; justify-content: flex-end; }
+/* (a game's page: its stations in a grid, top to bottom) */
+.game { position: fixed; inset: 0; z-index: 14; display: none; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+.game.show { display: block; animation: sheet-up .32s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .game.show { animation: none; } }
+.game .grab { background: var(--ink-3); }
+.game-in { max-width: 900px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom)); }
+.game-head { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0 0 14px; text-align: center; }
+.game-head img { height: 130px; max-width: 75%; object-fit: contain; }
+.game-head img[hidden] { display: none; }
+:root[data-theme="light"] .game-head img { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) .game-head img { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); } }
+.game-year { color: var(--ink-2); font-size: 15px; font-weight: 600; }
+.game-sec h3 { font-size: 20px; margin: 22px 0 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.game-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; margin-top: 8px; }
+@media (min-width: 600px) { .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.game-link { border: 0; background: none; padding: 0; cursor: pointer; display: block; flex: none; }
+/* (the gear, top right, and the Settings sheet) */
+header { position: relative; }
+/* (level with the "Radio" title, clear of the phone's status bar - it sat right under the battery, 2026-12-02) */
+.gear { position: absolute; top: calc(env(safe-area-inset-top) + 36px); right: 0; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--bg-2);
+  color: var(--ink-2); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.gear svg { width: 22px; height: 22px; }
+/* (a job running - Rebuild, Scan, Look up song info, Apply: the gear turns slowly until it's done) */
+.gear.busy svg { animation: gear-spin 2.4s linear infinite; color: var(--accent); }
+@keyframes gear-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gear.busy svg { animation: none; } }
+#settings { z-index: 18; }   /* (over the mini player) */
+/* (pull down at the top of the home page to refresh: a spinner that follows the finger) */
+.ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 6px); z-index: 12; width: 38px; height: 38px; margin-left: -19px;
+  border-radius: 50%; background: var(--bg-2); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--accent);
+  opacity: 0; transform: translateY(-60px); pointer-events: none; }
+.ptr svg { width: 22px; height: 22px; }
+.ptr.spin svg { animation: ptr-spin .8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+/* (Now Playing's "About the station": its hosts - with a photo when there is one - genre, a short description, and
+   every song on it, styled like Up Next / Recently Played) */
+.bio-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.bio-chips span { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .14); }
+.bio-desc { font-size: 15px; line-height: 1.45; opacity: .85; margin: 6px 0 10px; }
+.bio-hosts { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 0 12px; }
+.bio-host { display: flex; align-items: center; gap: 10px; }
+.bio-host img, .bio-host .ph { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; flex: none; background: rgba(255, 255, 255, .14); }
+.bio-host .ph { display: grid; place-items: center; font-weight: 700; font-size: 19px; }
+.bio-host small { display: block; font-size: 12px; opacity: .6; }
+.bio-sub { font-size: 14px; font-weight: 700; opacity: .7; margin: 14px 0 2px; }
+.bio-list { list-style: none; margin: 0; padding: 0; }
+.bio-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.bio-list img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: #333; flex: none; }
+.bio-list .m { min-width: 0; flex: 1; }
+.bio-list .l1 { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bio-list .l2 { font-size: 13px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bio-list .yr { font-size: 12px; opacity: .6; flex: none; }
+.bio-empty { opacity: .6; font-size: 15px; margin: 8px 0; }
+.np .station { cursor: pointer; }
+.np .station .s1::after { content: " ›"; opacity: .6; }   /* (tap the station for its page) */
+.set-title { font-size: 30px; font-weight: 800; margin: 0 0 6px; }
+.set-group { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.set-group h3 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); margin: 0 0 6px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 17px; }
+.set-row small { display: block; font-size: 13px; color: var(--ink-2); }
+.set-note { font-size: 14px; color: var(--ink-2); margin: 6px 0; }
+.set-note a { color: var(--accent); }
+/* (Settings' Last.fm: the key box and its status) */
+.lfm-row { display: flex; gap: 8px; margin: 8px 0; }
+.lfm-row input { flex: 1; min-width: 0; font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); }
+.lfm-status { font-size: 15px; margin: 8px 0 4px; }
+.lfm-status.on { color: var(--ink); } .lfm-status.on::before { content: "● "; color: #34c759; }
+.lfm-status.err { color: #ff6b6b; }
+.set-status { font-size: 14px; color: var(--ink-2); text-align: right; }
+.switch { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: var(--ink-3);
+  position: relative; cursor: pointer; flex: none; margin: 0; transition: background .2s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .25); transition: transform .2s; }
+.switch:checked { background: #34c759; }
+.switch:checked::after { transform: translateX(20px); }
+#mixApply[disabled] { opacity: .45; }
+/* (the job queue: what's running, what's waiting, how the last one ended) */
+.jobs { margin: 6px 0 2px; }
+.job { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--bg-2); margin-top: 6px; font-size: 14px; }
+.job .jt { flex: 1; min-width: 0; }
+.job .jt b { display: block; font-size: 15px; font-weight: 600; }
+.job .jt span { color: var(--ink-2); }
+.job .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
+.job .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+.job .x { border: 0; background: var(--card); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 6px 12px; cursor: pointer; flex: none; }
+.job.waiting { opacity: .85; }
+.job-last { color: var(--ink-2); font-size: 13px; margin-top: 8px; }
+.set-action span { flex: 1; min-width: 0; }
+.set-action .pill { flex: none; }
+.set-status-row { text-align: left; margin: 4px 0; min-height: 1.3em; }
+.set-adv summary { cursor: pointer; font-size: 15px; color: var(--accent); padding: 8px 0; font-weight: 600; }
+.set-adv .set-row { font-size: 15px; padding: 6px 0; }
+.set-numwrap { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+.set-num { width: 64px; font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg-2); color: var(--ink); text-align: right; }
+/* (favorites: a heart on each tile and on Now Playing) */
+.fav { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, .42);
+  color: #fff; display: flex; align-items: center; justify-content: center; z-index: 2; cursor: pointer; }
+.fav svg { width: 16px; height: 16px; }
+.fav.on { color: var(--accent); background: rgba(0, 0, 0, .6); }
+.np-fav { border: 0; background: rgba(255, 255, 255, .16); color: #fff; width: 40px; height: 40px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; margin-left: auto; margin-right: 8px; flex: none; }
+.np-fav svg { width: 20px; height: 20px; }
+.np-fav.on { color: #fa2d48; background: #fff; }
+.np-fav[hidden] { display: none; }
+.fav-h { display: flex; align-items: center; gap: 8px; }
+.fav-h svg { width: 22px; height: 22px; color: var(--accent); }
+.fav-card .glogo svg { width: 64px; height: 64px; color: #fa2d48; }
+.fav-card .gyear { font-size: 22px; }
+/* (Settings: the game themes - a card each, in its own colours) */
+.set-themes { margin: 4px 0 8px; }
+.set-themes .theme-grid { margin-top: 6px; }
+.set-cur { color: var(--ink-2); font-weight: 500; }
+.theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+@media (min-width: 600px) { .theme-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tcard { position: relative; border: 0; border-radius: 12px; padding: 0; overflow: hidden; cursor: pointer; text-align: left; font: inherit;
+  background: var(--t-bg); color: var(--t-ink); min-height: 112px; display: flex; flex-direction: column; }
+.tcard .tw { position: absolute; inset: 0; background: var(--t-wash); }
+.tcard img { position: relative; height: 54px; max-width: 80%; object-fit: contain; margin: 12px auto 4px; display: block; }
+.tcard .tn { position: relative; padding: 0 10px 10px; font-size: 13px; font-weight: 700; margin-top: auto; display: flex; align-items: center; gap: 6px; }
+.tcard .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--t-acc); flex: none; }
+.tcard.on { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tcard.match { background: linear-gradient(135deg, #ff5fc8, #e3c066 50%, #72cc72); color: #111; }
+.tcard.mstation { background: conic-gradient(from 200deg at 70% 40%, #f6c90e, #3fb8ff, #ff4f4f, #5fdc4c, #f6c90e); }
+.tcard.match .tn { color: #111; }
+.tcard.match .big { position: relative; font-size: 15px; font-weight: 800; padding: 14px 10px 0; }
+.tcard.match small { position: relative; display: block; font-size: 11.5px; font-weight: 600; padding: 2px 10px 0; opacity: .8; }
+/* (the Games tab) */
+.games-bar { display: flex; justify-content: flex-start; margin: 4px 0 14px; }   /* (List / Grid: under the Stations / Genres tabs, lined up with them) */
+.seg.small button { padding: 4px 12px; font-size: 13px; }
+.games { display: grid; gap: 12px; }
+/* (a genre card's picture: four of its stations' logos, 2 x 2) */
+/* (every cell square and clipped - a genre with one station shows its logo alone, full size: a half-width cell
+   squeezed or stretched them, and a tall picture spilled out of the card) */
+.gmosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; width: 92px; height: 92px; overflow: hidden; }
+.gmosaic.one { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+/* (two: side by side, bigger, across the card; three: one big and two small beside it) */
+.gmosaic.two { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; width: 150px; height: 73px; }
+.gmosaic.three { grid-template-columns: 92px 44px; grid-template-rows: 1fr 1fr; width: 140px; }
+.gmosaic.three img:first-child { grid-row: span 2; }
+.gmosaic img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; border-radius: 8px; overflow: hidden;
+  background: rgba(255, 255, 255, .06); }
+.gmosaic img.logo { object-fit: contain; padding: 3px; }
+.gmosaic.one img { border-radius: 12px; }
+.games.g-list { grid-template-columns: 1fr; }
+.games.g-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .games.g-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .games.g-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .games.g-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gcard { border: 0; border-radius: 14px; background: radial-gradient(circle at 30% 20%, var(--logo-hi, #3a3a3c), var(--logo-lo, #111)); color: #fff;   /* (the theme's colours, as the logo tiles have) */
+  display: flex; align-items: center; gap: 16px; padding: 16px 18px; text-align: left; cursor: pointer; width: 100%; font: inherit; }
+.gcard.playing { outline: 3px solid var(--accent); outline-offset: 2px; }
+.glogo { height: 92px; display: flex; align-items: center; justify-content: center; min-width: 0; }
+/* (List: logo and text side by side - a grid, as a flex row sized the logo box to nothing in Safari) */
+.games.g-list .gcard { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.games.g-list .glogo img { width: 100%; height: 100%; }
+.glogo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.gname { font-size: 20px; font-weight: 800; }
+.gyear { font-size: 22px; font-weight: 800; }
+.gmeta { font-size: 14px; color: rgba(255, 255, 255, .7); margin-top: 2px; }
+.games.g-grid .gcard { flex-direction: column; text-align: center; gap: 10px; padding: 16px 10px 14px; }
+.games.g-grid .glogo { flex: none; width: 100%; height: 84px; }
+.games.g-grid .gyear { font-size: 17px; }
+.games.g-grid .gmeta { font-size: 12.5px; }
+/* (a game's second row under the same heading: a small label, no logo, no line above) */
+.shelf.cont .shelf-head { border-top: 0; padding-top: 2px; align-items: center; }
+.row-label { font-size: 17px; font-weight: 700; color: var(--ink-2); margin: 0; }
+.see-all { border: 0; background: var(--bg-2); border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit;
+  color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
+.pod-head { display: flex; gap: 18px; align-items: flex-end; margin: 10px 0 8px; }
+.pod-head img { width: min(42vw, 220px); aspect-ratio: 1; border-radius: 12px; object-fit: cover; box-shadow: var(--shadow); flex: none; background: var(--tile); }
+.pod-head h2 { font-size: 26px; margin: 4px 0 4px; }
+.pod-count { color: var(--ink-2); font-size: 14px; margin-bottom: 12px; }
+.pod h3 { font-size: 20px; margin: 24px 0 4px; }
+.eps { list-style: none; margin: 0; padding: 0; }
+.eps li { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.eps .ep-m { flex: 1; min-width: 0; }
+.eps .ep-n { color: var(--ink-2); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.eps .ep-t { font-weight: 600; font-size: 16px; }
+.eps .ep-s { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.eps li.done .ep-t { color: var(--ink-2); }
+.ep-bar { height: 3px; background: var(--line); border-radius: 2px; margin-top: 6px; max-width: 220px; overflow: hidden; }
+.ep-bar i { display: block; height: 100%; background: var(--accent); }
+.controls { gap: 12px; align-items: center; }
+.controls .skip { background: rgba(255, 255, 255, .18); color: #fff; font-size: 15px; padding: 10px 16px; }
+#npSeek { width: 100%; accent-color: #fff; height: 22px; margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="ptr" id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <header>
+    <button class="gear" id="gearBtn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.5 8.8a.5.5 0 0 0 .1.6l2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3a.5.5 0 0 0 .6.2l2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.6a.5.5 0 0 0 .5.4h3.8a.5.5 0 0 0 .5-.4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.4 1a.5.5 0 0 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
+    <div class="eyebrow">Live · always on air</div>
+    <h1 id="brandName">Radio</h1>
+    <div class="seg" role="tablist" id="seg"></div>
+  </header>
+  <p class="pending" id="pending" hidden></p>
+  <main id="shelves"></main>
+  <p class="note">Every station keeps playing in its own time - tune in and you're mid-song, <span id="likeWhat">like a real radio station</span>.
+    Nothing streams unless someone listens. <a href="/stations.m3u">All stations as a playlist</a> for VLC or radio apps.</p>
+</div>
+
+<div class="mini" id="mini" aria-label="Now playing">
+  <button class="open" id="miniOpen" aria-label="Open Now Playing">
+    <img id="miniArt" alt="">
+    <span class="txt"><div class="t1" id="miniT1"></div><div class="t2" id="miniT2"></div></span>
+  </button>
+  <button class="pill" id="miniBtn"></button>
+</div>
+
+<div class="np" id="np" role="dialog" aria-modal="true" aria-label="Now Playing">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="bgart" id="npBg"></div>
+  <div class="inner">
+    <div class="top">
+      <div class="station"><img id="npLogo" alt=""><div><div class="s1" id="npStation"></div>
+        <div class="s2"><span class="livebadge" id="npLive">LIVE</span><span id="npGame"></span></div></div></div>
+      <button class="np-fav" id="npFav" aria-label="Add to favorites"></button>
+      <button class="done" id="npDone">Done</button>
+    </div>
+    <div class="big"><img id="npArt" alt=""></div>
+    <div class="meta">
+      <div class="title" id="npTitle"></div>
+      <div class="artist" id="npArtist"></div>
+      <div class="album" id="npAlbum"></div>
+      <div class="np-tags" id="npTags" hidden></div>
+    </div>
+    <div class="prog" id="npProg"><div class="track"><div class="fill" id="npFill"></div></div>
+      <div class="times"><span id="npEl"></span><span id="npLen"></span></div></div>
+    <div class="prog" id="npSeekWrap" hidden><input type="range" id="npSeek" min="0" max="1000" value="0" aria-label="Position in the episode">
+      <div class="times"><span id="npSEl"></span><span id="npSLen"></span></div></div>
+    <div class="controls">
+      <button class="pill ghost skip" id="npBack" hidden aria-label="Back 15 seconds">↺ 15 s</button>
+      <button class="stbtn" id="npPrevSt" aria-label="Previous station"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="pill" id="npBtn"></button>
+      <button class="stbtn" id="npNextSt" aria-label="Next station"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="pill ghost skip" id="npFwd" hidden aria-label="Forward 30 seconds">30 s ↻</button>
+    </div>
+    <div class="np-opts" id="npOpts">
+      <button class="np-opt" id="npShuffle" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2.9 4.3 2.6l2.4 4.8c1.1 1.7 2.3 2.6 4.3 2.6H21M3 17h3.5c2 0 3.2-.9 4.3-2.6M13.2 9.6c1.1-1.7 2.3-2.6 4.3-2.6H21M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Shuffle</span></button>
+      <button class="np-opt" id="npLyrics" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.6c-.5.4-1.2 0-1.2-.6V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/><path d="M9.2 8.2c-1 0-1.7.7-1.7 1.6 0 .9.6 1.5 1.4 1.5-.1.7-.5 1.2-1.2 1.5M14.2 8.2c-1 0-1.7.7-1.7 1.6 0 .9.6 1.5 1.4 1.5-.1.7-.5 1.2-1.2 1.5" stroke="#000" stroke-opacity=".55" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span>Lyrics</span></button>
+    </div>
+    <h3 id="npStH"><button class="np-sec" id="npStB" aria-expanded="true"><span>About the Station</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3><div id="npSt"></div>
+    <h3 id="npNextH"><button class="np-sec" id="npNextB" aria-expanded="true"><span id="npNextHT">Up Next</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3><ul class="list" id="npNext"></ul>
+    <h3 id="npRecentH"><button class="np-sec" id="npRecentB" aria-expanded="true"><span>Recently Played</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3><ul class="list" id="npRecent"></ul>
+    <h3 id="npAboutH" hidden><button class="np-sec" id="npAboutB" aria-expanded="false"><span id="npAboutT">About the Artist</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
+    <div id="npAbout" hidden><p class="np-bio" id="npBio"></p><div class="np-sim" id="npSim"></div></div>
+    <div class="np-report"><button class="np-opt" data-report><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Report a problem</button><span class="report-msg" aria-live="polite"></span>
+      <small>Tap it right when the sound stutters or stops: the time, this device and what the player was doing go in the radio's log.</small></div>
+  </div>
+</div>
+
+<div class="game" id="game" role="dialog" aria-modal="true" aria-label="Game">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="game-in">
+    <div class="pod-top"><button class="pill ghost" id="gameDone">Done</button></div>
+    <div class="game-head"><img id="gameLogo" alt=""><h2 id="gameName"></h2><div class="game-year" id="gameYear"></div></div>
+    <div id="gameList"></div>
+  </div>
+</div>
+
+<div class="lyrv" id="lyrv" role="dialog" aria-modal="true" aria-label="Lyrics" hidden>
+  <div class="lyrv-bg" id="lyrvBg"></div>
+  <div class="lyrv-grab" aria-hidden="true"></div>
+  <div class="lyrv-top"><img id="lyrvArt" alt=""><div class="lyrv-meta"><div class="t1" id="lyrvT1"></div><div class="t2" id="lyrvT2"></div></div></div>
+  <div class="lyrv-lines" id="lyrvLines"></div>
+  <div class="lyrv-bot">
+    <div class="prog"><div class="track"><div class="fill" id="lyrvFill"></div></div><div class="times"><span id="lyrvEl"></span><span id="lyrvLen"></span></div></div>
+    <div class="controls">
+      <button class="stbtn" id="lyrvPrev" aria-label="Previous station"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="pill" id="lyrvBtn"></button>
+      <button class="stbtn" id="lyrvNext" aria-label="Next station"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="np-opts"><button class="np-opt on" id="lyrvClose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.6c-.5.4-1.2 0-1.2-.6V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/><path d="M9.2 8.2c-1 0-1.7.7-1.7 1.6 0 .9.6 1.5 1.4 1.5-.1.7-.5 1.2-1.2 1.5M14.2 8.2c-1 0-1.7.7-1.7 1.6 0 .9.6 1.5 1.4 1.5-.1.7-.5 1.2-1.2 1.5" stroke="#000" stroke-opacity=".55" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span>Lyrics</span></button></div>
+  </div>
+</div>
+
+<div class="game sheet" id="settings" role="dialog" aria-modal="true" aria-label="Settings">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="game-in">
+    <div class="pod-top"><button class="pill ghost" id="setDone">Done</button></div>
+    <h2 class="set-title">Settings</h2>
+    <section class="set-group">
+      <h3>Your radio</h3>
+      <div class="set-row"><span>Name<small>Shown at the top, on the lock screen and as the Home Screen app's name. Empty: the default.</small></span></div>
+      <div class="brand-row"><input id="brandIn" type="text" maxlength="40" autocomplete="off" aria-label="The radio's name"><button class="pill" id="brandSave">Save</button></div>
+      <div class="set-row set-action"><span>Logo<small>The app's icon - a square picture works best (it's cropped to one). On an iPhone, add the app to the Home Screen again to see a new one.</small></span>
+        <img class="brand-logo" id="brandLogo" alt="The radio's logo"></div>
+      <div class="brand-row"><button class="pill" id="logoUp">Upload a logo</button><button class="pill ghost" id="logoReset" hidden>Use the default</button>
+        <input type="file" id="logoFile" accept="image/*" hidden></div>
+      <div class="set-status" id="brandMsg" aria-live="polite"></div>
+      <label class="set-row"><span>GTA mode<small>The GTA touches: the GTA games' own themes, GTA VI and GTA V first with the older games under Classics, GTA wording, and the GTA logo and name unless you've set your own.</small></span><input type="checkbox" class="switch" id="gtaT"></label>
+    </section>
+    <section class="set-group">
+      <h3>Appearance</h3>
+      <div class="set-row"><span>Theme</span><div class="seg small" id="themeSeg" role="tablist" aria-label="Theme">
+        <button role="tab" data-theme-pick="system">System</button><button role="tab" data-theme-pick="light">Light</button><button role="tab" data-theme-pick="dark">Dark</button></div></div>
+      <details class="set-adv set-themes"><summary>Game themes <span class="set-cur" id="themeCur"></span></summary>
+        <div class="theme-grid" id="themeGrid"></div>
+      </details>
+      <label class="set-row"><span>Endless scrolling<small>Rows of stations go round and round</small></span><input type="checkbox" class="switch" id="endlessT"></label>
+    </section>
+    <section class="set-group">
+      <h3>Station mix</h3>
+      <p class="set-note" id="mixNote">How often a station's own audio - idents, DJs, ads - plays between its songs (stations that are one long recording play as recorded).</p>
+      <div class="set-row"><span>Commercials</span><div class="seg small" data-mix="ads" role="tablist" aria-label="Commercials"><button role="tab" data-step="off">Off</button><button role="tab" data-step="less">Less</button><button role="tab" data-step="normal">Normal</button><button role="tab" data-step="more">More</button></div></div>
+      <div class="set-row"><span>Station idents</span><div class="seg small" data-mix="ident" role="tablist" aria-label="Station idents"><button role="tab" data-step="off">Off</button><button role="tab" data-step="less">Less</button><button role="tab" data-step="normal">Normal</button><button role="tab" data-step="more">More</button></div></div>
+      <div class="set-row"><span>DJs</span><div class="seg small" data-mix="dj" role="tablist" aria-label="DJs"><button role="tab" data-step="off">Off</button><button role="tab" data-step="less">Less</button><button role="tab" data-step="normal">Normal</button><button role="tab" data-step="more">More</button></div></div>
+      <details class="set-adv"><summary>Advanced</summary>
+        <p class="set-note">0 means never.</p>
+        <label class="set-row"><span>Ad break every</span><span class="set-numwrap"><input type="number" inputmode="numeric" class="set-num" data-mix-num="ads_every" min="0">songs</span></label>
+        <label class="set-row"><span>Station ident every</span><span class="set-numwrap"><input type="number" inputmode="numeric" class="set-num" data-mix-num="ident_every" min="0">songs</span></label>
+        <label class="set-row"><span>DJ chatter every</span><span class="set-numwrap"><input type="number" inputmode="numeric" class="set-num" data-mix-num="dj_every" min="0">songs</span></label>
+        <label class="set-row"><span>Talk segment every</span><span class="set-numwrap"><input type="number" inputmode="numeric" class="set-num" data-mix-num="talk_every" min="0">songs</span></label>
+        <label class="set-row"><span>DJ intro before</span><span class="set-numwrap"><input type="number" inputmode="numeric" class="set-num" data-mix-num="intro_pct" min="0">% of songs</span></label>
+        <label class="set-row"><span>DJ outro after</span><span class="set-numwrap"><input type="number" inputmode="numeric" class="set-num" data-mix-num="outro_pct" min="0">% of songs</span></label>
+      </details>
+      <div class="set-row"><button class="pill" id="mixApply" disabled>Apply</button><span class="set-status" id="mixStatus"></span></div>
+    </section>
+    <section class="set-group">
+      <h3>Schedules</h3>
+      <div class="set-row set-action"><span>Rebuild schedules<small>Works every station's timetable out again, from the files the radio already knows about (the NAS isn't read). About 40 seconds.</small></span><button class="pill" id="rebuildBtn">Rebuild</button></div>
+      <div class="set-row set-action"><span>Scan for new files<small>Reads the music library on the NAS for new, changed or removed files; only stations that changed are redone. About 2 minutes. Also happens by itself when several files can't be read.</small></span><button class="pill" id="scanBtn">Scan</button></div>
+      <label class="set-row"><span>Scan every night<small>Reads the NAS for changes at 4 AM each night. Off: scan with the button when you've added music.</small></span><input type="checkbox" class="switch" id="nightlyT"></label>
+      <div class="set-row set-action"><span>Look up song info<small>Every song's album, year, cover and lyrics - from Apple, Deezer, MusicBrainz and LRCLIB, each asked only once - kept in the radio's cache. Runs by itself after a scan finds new songs. The first time takes a few hours; after that, minutes.</small></span><button class="pill" id="metaBtn">Look up</button></div>
+      <label class="set-row"><span>Save song info next to the songs<small>Also writes each song's info, cover and lyrics beside its MP3 (Song.json, Song.jpg, Song.lrc), so they stay with your music and other players can use them. The MP3s themselves are never changed. Needs a music folder the radio can write to.</small></span><input type="checkbox" class="switch" id="sideT"></label>
+      <div class="jobs" id="jobs" aria-live="polite"></div>
+      <p class="set-note">Stations keep playing while either runs. A file that can't be read when its turn comes is replaced by another from the same station.</p>
+    </section>
+    <section class="set-group">
+      <h3>Problems</h3>
+      <div class="set-row set-action"><span>Report a problem<small>Notes the time, this device, how it's connected and what the player was doing in the radio's log - tap it right when the sound stutters or stops, then just say when.</small></span><button class="pill" data-report>Report</button></div>
+      <div class="report-msg set-note" aria-live="polite"></div>
+    </section>
+    <section class="set-group" id="lfmSec">
+      <h3>Last.fm</h3>
+      <details class="set-adv set-lfm"><summary>Set up Last.fm <span class="set-cur" id="lfmCur"></span></summary>
+      <p class="set-note">Adds the artist's bio, genre tags and similar artists to Now Playing, and fills in cover art Apple doesn't have.
+        It needs a free Last.fm API key: <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">create one here</a>
+        (any app name; leave the callback blank), then paste the <b>API key</b> below - not the shared secret.</p>
+      <div class="lfm-status" id="lfmStatus" aria-live="polite"></div>
+      <div class="lfm-row"><input id="lfmKey" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+        placeholder="Last.fm API key" aria-label="Last.fm API key"><button class="pill" id="lfmSave">Save</button></div>
+      <button class="pill ghost" id="lfmRemove" hidden>Remove key</button>
+      </details>
+    </section>
+    <p class="set-note">Settings and favorites are saved on the radio - the same on every device.</p>
+    <div class="set-row set-action" id="lockRow" hidden><span id="lockText">Settings are locked<small>The radio has a password: listening is open to everyone, changes - settings, favorites, scans - need it once on each device.</small></span><button class="pill" id="lockBtn">Unlock</button></div>
+    <p class="set-note set-version" id="appVersion">Wavelength</p>
+  </div>
+</div>
+
+<div class="pod" id="pod" role="dialog" aria-modal="true" aria-label="Podcast">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="pod-in">
+    <div class="pod-top"><button class="pill ghost" id="podDone">Done</button></div>
+    <div class="pod-head"><img id="podArt" alt=""><div><div class="eyebrow">Podcast · <span id="podGame"></span></div>
+      <h2 id="podName"></h2><div class="pod-count" id="podCount"></div>
+      <button class="pill" id="podLatest">▶ Play</button></div></div>
+    <h3>Episodes</h3>
+    <ul class="eps" id="podList"></ul>
+  </div>
+</div>
+
+<audio id="audio" preload="none"></audio>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const audio = $("audio");
+// current: what's in the player - {type: "live", slug} or {type: "pod", slug, i}
+let stations = [], clockSkew = 0, filter = "Stations", current = null, detail = null, playing = false, podcast = null, muted = false;
+// ---- settings shared by every device: favorites, theme, endless rows (saved on the radio; a copy here so the
+// page draws right at once)
+let prefs = Object.assign({ favorites: [], theme: "system", endless: true }, (() => { try { return JSON.parse(localStorage.getItem("gta-prefs")) || {}; } catch (e) { return {}; } })());
+const HEART_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3.1 4.5 6.8 4.5c2.1 0 3.6 1.1 5.2 3 1.6-1.9 3.1-3 5.2-3 3.7 0 5.9 3.8 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg>';
+const HEART_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 19.8s-6.6-4.1-8.4-8.2C2.3 8.7 4.1 5.6 7.1 5.6c1.8 0 3.1 1 4.9 3 1.8-2 3.1-3 4.9-3 3 0 4.8 3.1 3.5 6C18.6 15.7 12 19.8 12 19.8z"/></svg>';
+const isFav = (slug) => prefs.favorites.includes(slug);
+const favStations = () => prefs.favorites.map((slug) => stations.find((s) => s.slug === slug)).filter(Boolean);
+// (the game themes, and which game each station's theme is for "Match the station")
+const GAME_THEMES = [["gta6", "GTA VI"], ["gta5", "GTA V"], ["eflc", "GTA IV Episodes from Liberty City"], ["gta4", "GTA IV"],
+  ["vcs", "GTA Vice City Stories"], ["lcs", "GTA Liberty City Stories"], ["sa", "GTA San Andreas"], ["vc", "GTA Vice City"],
+  ["gta3", "GTA III"], ["gta2", "GTA II"], ["gta1", "GTA"]];
+const THEME_OF_GAME = Object.fromEntries(GAME_THEMES.map(([id, g]) => [g, id]));
+function selected() {   // (the station / podcast selected - playing or paused)
+  const slug = current && current.slug;
+  return (slug && stations.find((s) => s.slug === slug)) || (current && current.pod) || null;
+}
+function themeNow() {
+  // Match the Game: the selected station's game's theme. Match the Station: its logo's colours (a black and white
+  // logo: its game's). Nothing selected: System.
+  if (prefs.theme !== "match" && prefs.theme !== "station") return prefs.theme || "system";
+  const st = selected();
+  if (!st) return "system";
+  if (prefs.theme === "station" && st.colors) return "station";
+  return THEME_OF_GAME[st.game] || "system";
+}
+// (a theme made from a logo's two colours: a dark background tinted with the first, it as the accent - lightened
+// if too dark to see - and a wash of both at the top)
+const STATION_VARS = ["--bg", "--bg-2", "--card", "--ink", "--ink-2", "--ink-3", "--line", "--accent", "--on-accent", "--bar",
+  "--tile", "--logo-hi", "--logo-lo", "--wash", "--shadow"];
+function hsl(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l * 100];
+  const sat = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(h * 60), Math.round(sat * 100), Math.round(l * 100)];
+}
+function stationVars(c) {
+  const [h, sat, l] = hsl(c.p), tint = Math.min(sat, 45);
+  const acc = l < 42 ? `hsl(${h} ${Math.max(sat, 55)}% 56%)` : l > 82 ? `hsl(${h} ${Math.max(sat, 55)}% 70%)` : c.p;
+  const accL = l < 42 ? 56 : l > 82 ? 70 : l;
+  const lightAcc = accL >= 62 || (accL >= 50 && h >= 45 && h <= 190);   // (yellow / green / cyan read dark text)
+  const rgba = (hex, a) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${a})`;
+  const sec = c.s || c.p;
+  return {
+    "--bg": `hsl(${h} ${tint * 0.8}% 7%)`, "--bg-2": `hsl(${h} ${tint * 0.7}% 13%)`, "--card": `hsl(${h} ${tint * 0.7}% 13%)`,
+    "--ink": `hsl(${h} 25% 95%)`, "--ink-2": `hsl(${h} 18% 72%)`, "--ink-3": `hsl(${h} 12% 45%)`, "--line": `hsl(${h} 40% 60% / .2)`,
+    "--accent": acc, "--on-accent": lightAcc ? "#111111" : "#ffffff", "--bar": `hsl(${h} ${tint * 0.7}% 13% / .85)`,
+    "--tile": `hsl(${h} ${tint * 0.7}% 13%)`, "--logo-hi": `hsl(${h} ${tint * 0.7}% 15%)`, "--logo-lo": `hsl(${h} ${tint * 0.8}% 6%)`,
+    "--wash": `linear-gradient(180deg, ${rgba(c.p, 0.42)} 0%, ${rgba(sec, 0.28)} 45%, ${rgba(sec, 0)} 100%)`,
+    "--shadow": "0 6px 18px rgba(0,0,0,.5)",
+  };
+}
+function applyTheme() {
+  const t = themeNow(), root = document.documentElement;
+  const vars = t === "station" ? stationVars(selected().colors) : null;
+  STATION_VARS.forEach((k) => root.style.removeProperty(k));
+  if (vars) for (const k in vars) root.style.setProperty(k, vars[k]);
+  try { localStorage.setItem("gta-theme-vars", JSON.stringify(vars || {})); } catch (e) {}
+  if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { if (t !== "system") m.setAttribute("content", bg); });
+  try { localStorage.setItem("gta-theme-now", JSON.stringify(t)); localStorage.setItem("gta-prefs", JSON.stringify(prefs)); } catch (e) {}
+}
+function usePrefs(p) {  // (settings in from the radio, or changed here: redraw what depends on them)
+  const was = JSON.stringify([prefs.favorites, prefs.endless]);
+  prefs = Object.assign({ favorites: [], theme: "system", endless: true }, p);
+  applyTheme();
+  if (JSON.stringify([prefs.favorites, prefs.endless]) !== was) { shape = ""; quietRender(); }
+  renderSettings(); paint();
+}
+// ---- the radio's name and logo, and GTA mode (the "gta" preset): from the radio, with every station list
+let brandNow = { name: "", preset: "none", custom_logo: false, v: "" };
+const gtaMode = () => brandNow.preset === "gta";
+function applyBrand(b) {
+  if (!b) return;
+  const changed = JSON.stringify(b) !== JSON.stringify(brandNow), presetChanged = b.preset !== brandNow.preset;
+  brandNow = b;
+  document.title = b.name; $("brandName").textContent = b.name;
+  const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (appTitle) appTitle.content = b.name;
+  $("likeWhat").textContent = gtaMode() ? "like the game" : "like a real radio station";
+  for (const [sel, file] of [['link[rel="apple-touch-icon"]', "apple-touch-icon.png"], ['link[rel="manifest"]', "manifest.webmanifest"]]) {
+    const el = document.querySelector(sel); if (el) el.href = `/${file}?v=${encodeURIComponent(b.v)}`;
+  }
+  $("brandLogo").src = `/icon-192.png?v=${encodeURIComponent(b.v)}`;
+  $("logoReset").hidden = !b.custom_logo;
+  if (document.activeElement !== $("brandIn")) $("brandIn").value = prefs.brand_name || "";
+  $("brandIn").placeholder = gtaMode() ? "GTA Radio" : "Wavelength";
+  $("gtaT").checked = gtaMode();
+  if (presetChanged) { shape = ""; quietRender(); themeCards(); applyTheme(); }
+  else if (changed) renderSettings();
+}
+async function postLogo(body) {
+  $("brandMsg").textContent = body.reset ? "Going back to the default…" : "Making the app's icons…";
+  try {
+    const r = await adminFetch("/api/brand/logo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) { $("brandMsg").textContent = d.error || "Couldn't save the logo."; return; }
+    applyBrand(d); $("brandMsg").textContent = body.reset ? "✓ Back to the default logo." : "✓ Logo saved.";
+  } catch (e) { $("brandMsg").textContent = "Couldn't reach the radio."; }
+}
+
+// ---- the optional password (ADMIN_PASSWORD on the radio): changes - settings, favorites, jobs, the Last.fm key -
+// send it; when the radio says it's needed, it's asked for once and remembered on this device. Listening never needs it.
+let radioLocked = false;
+const ADMIN_KEY = "gta-admin";
+function adminPw() { try { return localStorage.getItem(ADMIN_KEY) || ""; } catch (e) { return ""; } }
+async function adminFetch(url, opts = {}) {
+  const send = () => fetch(url, { ...opts, headers: { ...(opts.headers || {}), "X-Radio-Password": encodeURIComponent(adminPw()) } });
+  const r = await send();
+  if (r.status !== 401 || !(await unlockRadio())) return r;
+  return send();
+}
+async function unlockRadio() {
+  const pw = prompt("Changing the radio needs its password:");
+  if (!pw) return false;
+  const r = await fetch("/api/unlock", { method: "POST", headers: { "X-Radio-Password": encodeURIComponent(pw) } }).catch(() => null);
+  if (!r || !r.ok) { alert(r ? "That's not the password." : "Couldn't reach the radio."); return false; }
+  try { localStorage.setItem(ADMIN_KEY, pw); } catch (e) {}
+  renderLock();
+  return true;
+}
+function renderLock() {
+  const row = $("lockRow"); if (!row) return;
+  row.hidden = !radioLocked;
+  const open = !!adminPw();
+  $("lockText").firstChild.textContent = open ? "Unlocked on this device" : "Settings are locked";
+  $("lockBtn").textContent = open ? "Lock" : "Unlock";
+}
+async function setPrefs(change) {
+  usePrefs(Object.assign({}, prefs, change));
+  try {
+    const r = await adminFetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) });
+    usePrefs(await (r.ok ? r : await fetch("/api/prefs")).json());   // (refused: back to what the radio has)
+  } catch (e) {}
+}
+function toggleFav(slug) {
+  setPrefs({ favorites: isFav(slug) ? prefs.favorites.filter((x) => x !== slug) : prefs.favorites.concat(slug) });
+}
+applyTheme();
+
+// (the main button's symbols: a live station mutes / unmutes - it keeps going, so the sound comes back at the
+// live moment; a podcast plays / pauses)
+const ICON = {
+  play: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.6v14.8c0 .8.9 1.3 1.6.9l11.6-7.4c.6-.4.6-1.3 0-1.7L8.6 3.7C7.9 3.3 7 3.8 7 4.6z" fill="currentColor"/></svg>',
+  pause: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="4" width="4.6" height="16" rx="1.3" fill="currentColor"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.3" fill="currentColor"/></svg>',
+  sound: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6c0 .5.4.9.9.9h3l4.4 3.7c.6.5 1.5.1 1.5-.7V5.3c0-.8-.9-1.2-1.5-.7L7.9 8.3h-3c-.5 0-.9.4-.9.9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"/></svg>',
+  muted: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6c0 .5.4.9.9.9h3l4.4 3.7c.6.5 1.5.1 1.5-.7V5.3c0-.8-.9-1.2-1.5-.7L7.9 8.3h-3c-.5 0-.9.4-.9.9z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+};
+
+const MUSIC = (s) => s.kind === "gta" || s.kind === "shuffle";
+const GROUPS = [
+  ["GTA VI", "Stations", (s) => s.game === "GTA VI" && s.kind !== "podcast"],   // (music and talk together, 2026-12-02)
+  ["GTA VI", "Podcasts", (s) => s.game === "GTA VI" && s.kind === "podcast"],
+  ["GTA V", "Stations", (s) => s.game === "GTA V" && s.kind !== "podcast"],
+];
+// (the older games: a shelf each, newest first, under "Classics" - whatever games are in the library)
+const CLASSIC = (s) => s.game !== "GTA VI" && s.game !== "GTA V";
+function groups() {
+  if (!gtaMode()) {   // (a collection each, newest first: its stations, then its podcasts)
+    const cols = [...new Map(stations.map((s) => [s.game, s.year || 0])).entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return cols.flatMap(([g, y]) => [["Classics", g + (y ? ` (${y})` : ""), (s) => s.game === g && s.kind !== "podcast", g, y ? String(y) : ""],
+                                     ["Classics", "Podcasts", (s) => s.game === g && s.kind === "podcast", g, ""]]);
+  }
+  const games = [...new Map(stations.filter(CLASSIC).map((s) => [s.game, s.year || 0])).entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return GROUPS.concat(games.map(([g, y]) => ["Classics", g + (y ? ` (${y})` : ""), (s) => s.game === g && s.kind !== "podcast", g, y ? String(y) : ""]));
+}
+// (the Genres tab: a row per station genre - from the stations' bios - most stations first; unknown last as "Other")
+function genreGroups() {
+  const g = new Map();
+  for (const s of stations) { const k = s.genre || "Other"; g.set(k, (g.get(k) || 0) + 1); }
+  return [...g.entries()].sort((a, b) => (a[0] === "Other") - (b[0] === "Other") || b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([k]) => ["Genre", k, (s) => (s.genre || "Other") === k]);
+}
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const isLogo = (src) => src && src.startsWith("/art/station/") && /\.(png|webp)$/.test(src);  // (GTA V's cut-out logos)
+const now = () => Date.now() / 1000 + clockSkew;
+const mmss = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
+const mins = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`;
+// (a song: "Artist – Title"; a show / episode: its title; the station's own audio: "DJ", "Station ident"...)
+const subOf = (n, s) => !n ? "" : n.is_song ? [n.artist, n.title].filter(Boolean).join(" – ")
+  : (n.title && s && n.title !== s.name ? n.title : n.artist);
+const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const posKey = (slug, i) => `gta-pos:${slug}:${i}`;   // (where you stopped in an episode: this browser only)
+
+function renderSeg() {
+  $("seg").innerHTML = ["Stations", "Genres"].map((g) =>
+    `<button role="tab" class="${g === filter ? "on" : ""}" data-g="${g}">${g}</button>`).join("");
+}
+$("seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  filter = b.dataset.g; renderSeg(); renderShelves();
+});
+
+function tileSub(s) {
+  if (s.kind === "podcast") return `${s.episodes} episode${s.episodes === 1 ? "" : "s"}`;
+  return subOf(s.now, s);
+}
+function tileHTML(s) {  // (a station tile's inside)
+  const f = isFav(s.slug);
+  return `<div class="art"><img class="${isLogo(s.art) ? "logo" : ""}" src="${s.art}" alt="" loading="lazy">
+      <span class="fav${f ? " on" : ""}" data-fav="${s.slug}" role="button" aria-label="${f ? "Remove from" : "Add to"} favorites">${f ? HEART_ON : HEART_OFF}</span>
+      <span class="live"><span class="bars"><i></i><i></i><i></i></span>${s.kind === "podcast" ? "PLAYING" : "LIVE"}</span></div>
+    <div class="t-name">${esc(s.name)}</div><div class="t-sub">${esc(tileSub(s))}</div>`;
+}
+function setTile(el, s) {  // (a tile shows station s - only what changed is touched)
+  const on = current && current.slug === s.slug;
+  el.className = `tile${on ? " playing" : ""}${on && !playing ? " paused" : ""}`;
+  el.setAttribute("aria-label", `${s.kind === "podcast" ? "Open" : "Play"} ${s.name}`);
+  const key = s.slug + "|" + s.art + "|" + tileSub(s) + "|" + isFav(s.slug);
+  if (el.dataset.k !== key) { el.dataset.s = s.slug; el.dataset.k = key; el.innerHTML = tileHTML(s); }
+}
+
+// ---- rows: a row whose stations don't fill the screen is a plain row. Any other row loops: it scrolls over a
+// very long empty strip (the phone's own scrolling does the swipe), and only the ~10 tiles in and near view exist; as the row moves, a
+// tile that goes off one side is used again on the other, showing the station for that place (place i shows
+// station i mod n), so the stations go round and round. After a swipe has come to rest, a row that has drifted
+// far from the middle is moved back by a whole number of rounds - it looks the same. (Tried first: the
+// stations copied 3 times - swiping again before a glide ended hit the end, seen on the iPhone 2026-12-02.)
+const ROW = {};          // key -> {list, slot width, tiles in use by place}
+const SLOTS = 1000;      // (places per looping row: ~440 phone screens - the strip is one empty element, so
+                         //  its length costs nothing. Snap markers - one per place - made the page stutter
+                         //  scrolling up and down on the iPhone; with no snapping they're gone, 2026-12-02)
+let shape = "";          // (the shelves and their stations, as last drawn - a refresh with the same ones only updates tiles)
+function slotW() { return (window.innerWidth >= 900 ? 188 : 158) + 14; }
+// ---- the Stations tab's two layouts (the Games tab was folded in, 2026-12-03): List - a row of stations per game,
+// favorites first; Grid - a card per game (newest first), tap one for the game's page. Remembered on this device.
+// (each tab - Stations, Genres - has its own List / Grid, remembered on this device)
+const layoutKey = () => filter === "Genres" ? "gta-genres-layout" : "gta-stations-layout";
+const tabLayout = () => store.get(layoutKey(), "list");
+const layoutBar = () => `<div class="games-bar"><div class="seg small" role="tablist" aria-label="Layout">
+      ${[["list", "List"], ["grid", "Grid"]].map(([k, t]) => `<button role="tab" class="${tabLayout() === k ? "on" : ""}" data-layout="${k}">${t}</button>`).join("")}
+    </div></div>`;
+// (Genres' Grid: a card per genre - its name, how many stations, and four of their logos; tap for the genre's page)
+const genreStations = (g) => stations.filter((s) => (s.genre || "Other") === g).sort((a, b) => a.name.localeCompare(b.name));
+function genresHTML() {
+  const on = current && current.type === "live" ? ((stations.find((s) => s.slug === current.slug) || {}).genre || "Other") : null;
+  return `${layoutBar()}<div class="games g-grid">${genreGroups().map(([, g]) => {
+    // (up to four different stations' logos - one that's in several games (Flash FM, Wave 103) only once)
+    const list = genreStations(g), seen = new Set(), pics = [];
+    for (const st of list) { const k = st.name.toLowerCase(); if (!seen.has(k) && pics.length < 4) { seen.add(k); pics.push(st); } }
+    return `<button class="gcard${g === on ? " playing" : ""}" data-genre="${esc(g)}" aria-label="${esc(g)}, ${list.length} stations">
+      <div class="glogo"><div class="gmosaic ${["", "one", "two", "three", "four"][pics.length]}">${pics.map((s) => `<img class="${isLogo(s.art) ? "logo" : ""}" src="${s.art}" alt="" loading="lazy">`).join("")}</div></div>
+      <div class="gtext"><div class="gyear">${esc(g)}</div><div class="gmeta">${list.length} ${list.length === 1 ? "station" : "stations"}</div></div></button>`;
+  }).join("")}</div>`;
+}
+// (Grid: the game cards - the game you're listening to has the red ring)
+function gamesHTML() {
+  const layout = "grid";
+  const by = new Map();
+  for (const s of stations) {
+    const g = by.get(s.game) || by.set(s.game, { game: s.game, year: s.year || 0, logo: s.game_logo, live: 0, shows: 0 }).get(s.game);
+    if (s.kind === "podcast") g.shows++; else g.live++;
+  }
+  const games = [...by.values()].sort((a, b) => b.year - a.year || a.game.localeCompare(b.game));
+  const on = current && (current.type === "live" ? (stations.find((s) => s.slug === current.slug) || {}).game : current.pod && current.pod.game);
+  const count = (n, one, many) => n ? `${n} ${n === 1 ? one : many}` : "";
+  return `${layoutBar()}
+    <div class="games g-${layout}">${favStations().length ? `<button class="gcard fav-card" data-game="Favorites" aria-label="Favorites, ${favStations().length} stations">
+        <div class="glogo">${HEART_ON}</div><div class="gtext"><div class="gyear">Favorites</div><div class="gmeta">${favStations().length} ${favStations().length === 1 ? "station" : "stations"}</div></div></button>` : ""}${games.map((g) => {
+      const meta = [count(g.live, "station", "stations"), count(g.shows, "show", "shows")].filter(Boolean).join(" · ");
+      return `<button class="gcard${g.game === on ? " playing" : ""}" data-game="${esc(g.game)}" aria-label="${esc(g.game)}, ${g.year || ""}, ${meta}">
+        <div class="glogo">${g.logo ? `<img src="${g.logo}" alt="">` : `<span class="gname">${esc(g.game)}</span>`}</div>
+        <div class="gtext"><div class="gyear">${g.year || ""}</div><div class="gmeta">${meta}</div></div></button>`;
+    }).join("")}</div>`;
+}
+function renderShelves() {
+  if (filter === "Genres" && tabLayout() === "grid") {
+    for (const k in ROW) delete ROW[k];
+    shape = "genres";
+    $("shelves").innerHTML = genresHTML();
+    renderGame();
+    return;
+  }
+  if (filter === "Stations" && tabLayout() === "grid") {
+    for (const k in ROW) delete ROW[k];
+    shape = "games";
+    $("shelves").innerHTML = gamesHTML();
+    renderGame();
+    return;
+  }
+  const out = [], lists = {};
+  const favs = favStations();   // (your favorites first, in the order you added them)
+  if (favs.length) {
+    lists["Favorites|"] = favs;
+    out.push(`<section class="shelf"><div class="shelf-head"><h2 class="fav-h">${HEART_ON}Favorites</h2><button class="sub see-all" data-game="Favorites">${favs.length} ${favs.length === 1 ? "station" : "stations"} ›</button></div><div class="row" data-key="Favorites|"></div></section>`);
+  }
+  let lastGame = null;   // (a game's second row - GTA VI's podcasts - goes under the same heading, no logo again)
+  const byGenre = filter === "Genres";
+  for (const [game, label, test, gameName, kind] of (byGenre ? genreGroups() : groups())) {
+    const list = stations.filter(test).sort((a, b) => a.name.localeCompare(b.name));
+    if (!list.length) continue;
+    const sameGame = (gameName || game) === lastGame; lastGame = gameName || game;
+    const key = game + "|" + label; lists[key] = list;
+    // (a classic game's shelf: just its logo - the year is on the game's page; GTA VI's say Music / Talk / Podcasts)
+    const g = gameName || game, logo = list[0].game_logo, side = gameName || label === "Stations" ? "" : label;  // (GTA V: just "15 stations ›")
+    if (byGenre) {   // (Genres: a row per genre, every game's stations of it - a plain heading, no game page)
+      out.push(`<section class="shelf"><div class="shelf-head"><h2>${esc(label)}</h2><span class="sub">${list.length} ${list.length === 1 ? "station" : "stations"}</span></div><div class="row" data-key="${esc(key)}"></div></section>`);
+      continue;
+    }
+    const head = sameGame ? `<h2 class="row-label">${esc(label)}</h2>`
+      : logo ? `<h2 class="gh"><button class="game-link" data-game="${esc(g)}" aria-label="All ${esc(g)} stations"><img src="${logo}" alt="${esc(g)}"></button>${side ? `<span class="kind">${esc(side)}</span>` : ""}</h2>`
+                      : `<h2>${game === "Classics" ? label : `${game} · ${label}`}</h2>`;
+    out.push(`<section class="shelf${sameGame ? " cont" : ""}"><div class="shelf-head">${head}<button class="sub see-all" data-game="${esc(g)}">${list.length} ${label === "Podcasts" ? (list.length === 1 ? "show" : "shows") : (list.length === 1 ? "station" : "stations")} ›</button></div><div class="row" data-key="${esc(key)}"></div></section>`);
+  }
+  // (the same shelves and stations as drawn: just bring the tiles up to date - no rebuild, nothing moves)
+  const now = filter + "#" + Object.entries(lists).map(([k, l]) => k + ":" + l.map((x) => x.slug).join(",")).join("|");
+  if (now === shape && document.querySelector(".row")) {
+    document.querySelectorAll(".row").forEach((r) => {
+      const R = ROW[r.dataset.key]; if (!R) return;
+      R.list = lists[r.dataset.key];
+      if (R.loop) for (const [i, el] of R.tiles) setTile(el, R.list[i % R.n]);
+      else r.querySelectorAll(".tile").forEach((el, i) => setTile(el, R.list[i]));
+    });
+    renderGame();
+    return;
+  }
+  shape = now;
+  // (the page stays where it is while the shelves are rebuilt - held at its height, then put back)
+  const pageY = window.scrollY, box = $("shelves");
+  box.style.minHeight = box.offsetHeight + "px";
+  // (a redraw keeps each row where it was - it used to jump back to the first station every 20 s)
+  const kept = {};
+  document.querySelectorAll(".row").forEach((r) => {
+    const R = ROW[r.dataset.key];
+    kept[r.dataset.key] = R && R.loop ? ((r.scrollLeft % (R.n * R.w)) + R.n * R.w) % (R.n * R.w) : r.scrollLeft;
+  });
+  for (const k in ROW) delete ROW[k];
+  $("shelves").innerHTML = layoutBar() + out.join("");
+  const w = slotW();
+  document.querySelectorAll(".row").forEach((r) => {
+    const list = lists[r.dataset.key], n = list.length;
+    const R = ROW[r.dataset.key] = { list, n, w, loop: prefs.endless !== false && n * w - 14 > r.clientWidth - 32, tiles: new Map() };
+    if (!R.loop) {  // (a plain row: its stations, once)
+      r.innerHTML = list.map(() => `<button class="tile"></button>`).join("");
+      r.querySelectorAll(".tile").forEach((el, i) => setTile(el, list[i]));
+      r.scrollLeft = kept[r.dataset.key] || 0;
+      return;
+    }
+    r.classList.add("loop");
+    R.slots = Math.ceil(SLOTS / n) * n;                    // (whole rounds, so place 0 is station 0)
+    R.middle = Math.floor(R.slots / n / 2) * n;            // (the place of station 0 in the middle round)
+    r.innerHTML = `<div class="track" style="width: ${R.slots * w - 14}px"></div>`;
+    R.track = r.firstChild;
+    r.scrollLeft = R.middle * w + (kept[r.dataset.key] || 0);
+    fill(r);
+    renderGame();
+    // (the strip is as tall as a tile)
+    const t = R.tiles.values().next().value; if (t) R.track.style.height = t.offsetHeight + "px";
+  });
+  box.style.minHeight = "";
+  if (Math.abs(window.scrollY - pageY) > 1) window.scrollTo(0, pageY);
+}
+function fill(r) {  // (tiles for the places in and near view; the rest are used again or dropped)
+  const R = ROW[r.dataset.key]; if (!R || !R.loop) return;
+  const first = Math.max(0, Math.floor((r.scrollLeft - 16) / R.w) - 2);
+  const last = Math.min(R.slots - 1, first + Math.ceil(r.clientWidth / R.w) + 4);
+  const spare = [];
+  for (const [i, el] of R.tiles) if (i < first || i > last) { spare.push(el); R.tiles.delete(i); }
+  for (let i = first; i <= last; i++) {
+    if (R.tiles.has(i)) continue;
+    const el = spare.pop() || R.track.appendChild(document.createElement("button"));
+    el.style.left = i * R.w + "px";   // (place i's marker; the strip itself starts after the row's 16 px padding)
+    setTile(el, R.list[i % R.n]);
+    R.tiles.set(i, el);
+  }
+  spare.forEach((el) => el.remove());
+}
+function recentre(r) {  // (after a swipe has come to rest: back to the middle by whole rounds, if far out)
+  const R = ROW[r.dataset.key]; if (!R || !R.loop || touching) return;
+  const round = R.n * R.w, x = r.scrollLeft, mid = R.middle * R.w;
+  if (Math.abs(x - mid) < R.slots * R.w / 4) return;
+  r.scrollLeft = mid + ((x - mid) % round + round) % round;
+  fill(r);
+}
+let touching = false, lastScroll = 0, pendingRender = false, touchedRow = null;
+const settle = {}, frame = {};
+function settleSoon(r) {
+  clearTimeout(settle[r.dataset.key]);
+  settle[r.dataset.key] = setTimeout(() => { recentre(r); if (pendingRender) quietRender(); }, 160);
+}
+$("shelves").addEventListener("scroll", (e) => {
+  const r = e.target; if (!r.classList || !r.classList.contains("row")) return;
+  lastScroll = Date.now();
+  if (!frame[r.dataset.key]) frame[r.dataset.key] = requestAnimationFrame(() => { frame[r.dataset.key] = 0; fill(r); });
+  settleSoon(r);
+}, true);
+document.addEventListener("touchstart", (e) => { touching = true; touchedRow = e.target.closest && e.target.closest(".row"); }, { passive: true });
+const lifted = () => { touching = false; if (touchedRow) settleSoon(touchedRow); };  // (lifted with no glide: no scroll event follows)
+document.addEventListener("touchend", lifted, { passive: true });
+document.addEventListener("touchcancel", lifted, { passive: true });
+window.addEventListener("scroll", () => { lastScroll = Date.now(); }, { passive: true });  // (the page going up / down too)
+function quietRender() {  // (a redraw waits while a row is being swiped or is still gliding)
+  if (touching || Date.now() - lastScroll < 400) { pendingRender = true; setTimeout(quietRender, 500); return; }
+  pendingRender = false; renderShelves();
+}
+// (Safari's toolbar showing / hiding at the bottom of the page is a "resize" too - it rebuilt every shelf, the
+// page shrank for a moment and jumped up a couple of shelves, 2026-12-02. Only a new width - turning the phone -
+// changes the tiles, so only that rebuilds.)
+let lastWidth = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth; shape = ""; quietRender();
+});
+function tileClick(e) {
+  const fv = e.target.closest("[data-fav]");
+  if (fv) { e.stopPropagation(); toggleFav(fv.dataset.fav); return; }
+  const lb = e.target.closest("[data-layout]");
+  if (lb) { store.set(layoutKey(), lb.dataset.layout); shape = ""; renderShelves(); return; }
+  const gn = e.target.closest("[data-genre]"); if (gn) { openGame("genre:" + gn.dataset.genre); return; }
+  const gl = e.target.closest("[data-game]"); if (gl) { openGame(gl.dataset.game); return; }
+  const t = e.target.closest(".tile"); if (!t) return;
+  const s = stations.find((x) => x.slug === t.dataset.s); if (!s) return;
+  if (s.kind === "podcast") { openPodcast(s.slug); return; }
+  if (current && current.type === "live" && current.slug === s.slug && playing) { openNP(); return; }
+  // (started from your favorites, or a genre's row: next / back / swiping / Shuffle stay in that list)
+  const rowKey = (t.closest(".row") || {}).dataset?.key || "";
+  const fromFav = rowKey === "Favorites|" || (gameOpen === "Favorites" && !!t.closest("#gameList"));
+  const fromGenrePage = gameOpen && gameOpen.startsWith("genre:") && !!t.closest("#gameList") ? gameOpen : null;
+  playLive(s.slug, fromFav ? "fav" : rowKey.startsWith("Genre|") ? "genre:" + rowKey.slice(6) : fromGenrePage);
+}
+$("shelves").addEventListener("click", tileClick);
+
+async function loadStations() {
+  try {
+    const d = await (await fetch("/api/stations", { cache: "no-store" })).json();
+    clockSkew = d.server_time - Date.now() / 1000;
+    gearBusy(d.job);
+    stations = d.stations; renderSeg();
+    if (d.version) onVersion(d.version);
+    if (radioLocked !== !!d.locked) { radioLocked = !!d.locked; renderLock(); }
+    if (d.brand) applyBrand(d.brand);
+    if (d.prefs && JSON.stringify(d.prefs) !== JSON.stringify(prefs)) usePrefs(d.prefs);
+    quietRender();   // (always: usePrefs only redraws when favorites change - on a new radio with none, the first visit stayed empty)
+    if (!restored && stations.length) restoreLast();
+    // (stations still being worked out on the server: say so, and ask again soon - they turn up as they're ready)
+    $("pending").hidden = !d.pending && !d.reading;
+    $("pending").textContent = d.reading ? "Reading the music library…"
+      : d.pending ? `Tuning in ${d.pending} more station${d.pending === 1 ? "" : "s"}…` : "";
+    clearTimeout(loadStations.again);
+    if (d.pending || d.reading) loadStations.again = setTimeout(loadStations, 2000);
+  } catch (e) {   // (the radio can't be reached - restarting: ask again soon)
+    clearTimeout(loadStations.again); loadStations.again = setTimeout(loadStations, 3000);
+  }
+}
+
+// ---- live stations: always join at "now"; Stop ends the stream ----
+// (what you're actually hearing, on the station's clock: where the station was when this stream started, plus
+//  how far the player has really got - it lags the radio's clock by the start-up wait and any hiccups since, which
+//  is what put the lyrics ahead of the singing)
+let streamAt = null;
+function heardNow() {
+  if (!current || current.type !== "live" || streamAt === null) return now();
+  const t = audio.currentTime || 0;
+  return streamAt + t;
+}
+// ---- what the player did lately, for "Report a problem" (the last 40 events, with the time)
+const playerLog = [];
+function note(msg) {
+  const d = new Date();
+  playerLog.push(`${d.toLocaleTimeString([], { hour12: false })} ${msg}`);
+  if (playerLog.length > 40) playerLog.shift();
+}
+const asApp = () => !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+function playLive(slug, from = null, why = "") {
+  if (!why) driftFresh();   // (a reconnect keeps the drift history, a new listen starts it again)
+  savePos();
+  streamAt = now();
+  current = { type: "live", slug, from }; playing = true; detail = null; muted = false; audio.muted = false; remember();
+  note(why ? `reconnect: ${why}` : `play ${slug}`);
+  // (why: the server's log says why it reconnected; vis / app: whether the screen was locked and the Home Screen
+  //  app or a browser tab - with the device the browser names, that tells a drive (CarPlay) from the living room)
+  audio.src = `/listen/${slug}.mp3?t=${Date.now()}${why ? "&why=" + encodeURIComponent(why) : ""}`
+    + `&vis=${document.visibilityState}${asApp() ? "&app=1" : ""}`;
+  startAudio();
+  loadDetail(); renderShelves(); paint();
+}
+
+// ---- podcasts: on demand, from where you stopped ----
+async function openPodcast(slug) {
+  try { podcast = await (await fetch(`/api/podcast/${slug}`, { cache: "no-store" })).json(); } catch (e) { return; }
+  $("podArt").src = podcast.art; $("podName").textContent = podcast.name; $("podGame").textContent = podcast.game;
+  const total = podcast.list.reduce((t, x) => t + x.length, 0);
+  $("podCount").textContent = `${podcast.list.length} episode${podcast.list.length === 1 ? "" : "s"} · ${mins(total)}`;
+  renderEpisodes();
+  $("pod").classList.add("show"); document.body.style.overflow = "hidden";
+}
+function epState(slug, ep) {
+  const pos = store.get(posKey(slug, ep.i), 0);
+  if (pos === "done") return { done: true, pos: 0 };
+  return { done: false, pos };
+}
+function renderEpisodes() {
+  if (!podcast) return;
+  const resume = podcast.list.find((ep) => { const st = epState(podcast.slug, ep); return !st.done && st.pos > 5; });
+  const first = resume || podcast.list.find((ep) => !epState(podcast.slug, ep).done) || podcast.list[0];
+  $("podLatest").textContent = resume ? `▶ Resume ${first.number ? "#" + first.number : first.title}` : `▶ Play ${first.number ? "Episode #" + first.number : "first episode"}`;
+  $("podLatest").onclick = () => playEpisode(podcast, first.i);
+  $("podList").innerHTML = podcast.list.map((ep) => {
+    const st = epState(podcast.slug, ep), on = current && current.type === "pod" && current.slug === podcast.slug && current.i === ep.i;
+    const left = ep.length - st.pos;
+    const status = on && playing ? "Playing" : st.done ? "Played ✓" : st.pos > 5 ? `${mins(left)} left` : mins(ep.length);
+    return `<li class="${st.done ? "done" : ""}"><div class="ep-m">${ep.number ? `<div class="ep-n">Episode #${ep.number}</div>` : ""}
+      <div class="ep-t">${esc(ep.title)}</div><div class="ep-s">${status}</div>
+      ${st.pos > 5 && !st.done ? `<div class="ep-bar"><i style="width:${Math.min(100, 100 * st.pos / ep.length)}%"></i></div>` : ""}</div>
+      <button class="pill${on && playing ? " ghost" : ""}" data-i="${ep.i}">${on && playing ? "❚❚ Pause" : st.pos > 5 && !st.done ? "▶ Resume" : "▶ Play"}</button></li>`;
+  }).join("");
+}
+$("podList").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-i]"); if (!b || !podcast) return;
+  const i = +b.dataset.i;
+  if (current && current.type === "pod" && current.slug === podcast.slug && current.i === i) { toggle(); return; }
+  playEpisode(podcast, i);
+});
+const anySheet = () => ["np", "pod", "game", "settings"].some((id) => $(id).classList.contains("show"));
+const closePod = () => { $("pod").classList.remove("show"); document.body.style.overflow = anySheet() ? "hidden" : ""; };
+$("podDone").onclick = () => slideAway($("pod"), closePod);
+
+function playEpisode(pod, i) {
+  savePos();
+  const ep = pod.list[i];
+  current = { type: "pod", slug: pod.slug, i, pod, ep }; playing = true; remember();
+  const st = epState(pod.slug, ep);
+  audio.src = ep.url;
+  const start = st.done ? 0 : st.pos;
+  audio.addEventListener("loadedmetadata", () => { if (start > 0) audio.currentTime = start; }, { once: true });
+  startAudio();
+  renderShelves(); renderEpisodes(); paint();
+}
+// ---- the last station / episode is remembered (this phone only): after a refresh it's back in the mini player,
+// ready to play (a phone won't start sound by itself - one tap does it)
+function remember() {
+  if (current) store.set("gta-last", current.type === "live" ? { type: "live", slug: current.slug, from: current.from || null } : { type: "pod", slug: current.slug, i: current.i });
+}
+let restored = false;
+async function restoreLast() {
+  restored = true;
+  const last = store.get("gta-last", null);
+  if (!last || current) return;
+  if (last.type === "live" && stations.some((s) => s.slug === last.slug)) {
+    current = { type: "live", slug: last.slug, from: last.from || null }; playing = false;
+    loadDetail(); renderShelves(); paint();
+  } else if (last.type === "pod") {
+    try {
+      const pod = await (await fetch(`/api/podcast/${last.slug}`, { cache: "no-store" })).json();
+      const ep = pod.list[last.i]; if (!ep || current) return;
+      current = { type: "pod", slug: pod.slug, i: last.i, pod, ep }; playing = false;
+      renderShelves(); paint();
+    } catch (e) {}
+  }
+}
+
+// ---- the radio restarted or put new schedules in use: a station that's playing reconnects (it's cut otherwise,
+// and an iPhone won't start sound after a reload without a tap - so no reload while playing). A new version of
+// this page: reload when nothing's playing.
+let seenVersion = null, appVersion = "";
+function onVersion(v) {
+  const was = seenVersion; seenVersion = v; appVersion = v.app || "";
+  if (!was) return;
+  // (a restart always cuts the stream; new schedules don't - the stream moves onto them by itself - so only if
+  // the sound has actually stopped)
+  const sounding = !audio.paused && audio.readyState >= 3;
+  if (liveOn() && (v.boot !== was.boot || (v.gen !== was.gen && !sounding))) { retries = 0; reconnect("server restarted"); }
+  if (v.page !== was.page) pageUpdate = true;
+  if (pageUpdate && !playing && !anySheet()) location.reload();
+}
+let pageUpdate = false;
+
+// ---- pull down at the top of the home page to reload the whole page - the newest version of it (the page is
+// never cached), with the station you were on still picked. On an iPhone a playing station stops: tap to start it
+// again (the user's choice, 2026-12-03 - to get page updates without leaving the app).
+(function pullToRefresh() {
+  const el = $("ptr"), PULL = 75;
+  let y0 = null, x0 = 0, dy = 0, busy = false, armed = false;
+  const show = (d, rot) => { el.style.transition = "none"; el.style.opacity = String(Math.min(1, d / PULL));
+    el.style.transform = `translateY(${Math.min(d, PULL + 30) - 50}px) rotate(${rot}deg)`; };
+  const hide = () => { el.style.transition = "transform .25s, opacity .25s"; el.style.opacity = "0"; el.style.transform = "translateY(-60px)"; el.classList.remove("spin"); };
+  document.addEventListener("touchstart", (e) => {
+    y0 = null;
+    if (busy || e.touches.length !== 1 || window.scrollY > 0 || anySheet()) return;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; armed = false;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    const d = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+    if (!armed) { if (Math.abs(dx) > Math.abs(d) || d < 6) { if (Math.abs(dx) > 10 || d < -6) y0 = null; return; } armed = true; }
+    if (window.scrollY > 0) { y0 = null; hide(); return; }
+    dy = d * 0.55;   // (some resistance, like the phone's own)
+    show(dy, dy * 4);
+  }, { passive: true });
+  const end = async () => {
+    if (y0 === null) return;
+    y0 = null;
+    if (!armed || dy < PULL) { hide(); return; }
+    busy = true; el.classList.add("spin"); el.style.transition = "transform .2s"; el.style.transform = "translateY(" + (PULL - 50) + "px)";
+    savePos(); remember();
+    setTimeout(() => location.reload(), 150);   // (a moment of spinner first, so it's clear it worked)
+  };
+  document.addEventListener("touchend", end, { passive: true });
+  document.addEventListener("touchcancel", () => { y0 = null; hide(); }, { passive: true });
+})();
+
+// ---- a live stream that stalls or fails reconnects by itself, at the live moment, mute and all (it used to
+// break up and stop on the iPhone after a while, and only a refresh - which lost the station - got it back)
+let stallTimer = null, retries = 0, lastT = -1, stuck = 0;
+function reconnect(why = "") {
+  if (!current || current.type !== "live" || !playing) return;
+  clearTimeout(stallTimer);
+  const slug = current.slug, m = muted, from = current.from;
+  retries++;
+  setTimeout(() => {
+    if (!current || current.type !== "live" || current.slug !== slug || !playing) return;
+    playLive(slug, from, why || "reconnect"); muted = m; audio.muted = m; paint();
+  }, Math.min(8000, 400 * retries));
+}
+const liveOn = () => current && current.type === "live" && playing;
+audio.addEventListener("waiting", () => { if (liveOn()) { clearTimeout(stallTimer); stallTimer = setTimeout(() => reconnect("waited 6 s"), 6000); } });
+audio.addEventListener("playing", () => { clearTimeout(stallTimer); });
+audio.addEventListener("timeupdate", () => { if (audio.currentTime > 30) retries = 0; });
+audio.addEventListener("error", () => { if (liveOn() && audio.getAttribute("src")) reconnect("error"); });
+audio.addEventListener("ended", () => { if (liveOn()) reconnect("ended"); });
+setInterval(() => {   // (no progress for ~9 s while it should be playing: start it again)
+  if (!liveOn() || audio.paused) { stuck = 0; return; }
+  if (audio.currentTime === lastT) { if (++stuck >= 3) { stuck = 0; reconnect("stuck 9 s"); } } else { stuck = 0; lastT = audio.currentTime; }
+}, 3000);
+
+// ---- drift: the iPhone's player can keep going but run fast (sped-up, distorted sound) or slow after a while on
+// a stream that never ends - only a refresh fixed it. So the player's speed is checked against the real clock, and a
+// player that's clearly off reconnects at "now". Measured only while it's really playing (waiting for data on a weak
+// connection isn't drift) and over a minute, not 10 s: with CarPlay the player's clock moves in steps as the sound is
+// buffered on its way to the car, the 10-second check read that as the wrong speed, and it reconnected every 10 s
+// for minutes - heard as a stutter every few seconds (2026-12-06). Two drift reconnects within 5 minutes: it stops
+// checking for the rest of that listen rather than loop.
+const DRIFT_MIN = 60, DRIFT_OFF = 0.05;
+let dPlay = 0, dWall = 0, dLast = null, dWaited = false, dHits = [], dOff = false;
+const driftReset = () => { dPlay = 0; dWall = 0; dLast = null; };
+audio.addEventListener("waiting", () => { dWaited = true; });
+for (const e of ["waiting", "stalled", "playing", "error", "ended", "pause"]) {
+  audio.addEventListener(e, () => { if (current && current.type === "live") note(`${e} (at ${audio.currentTime.toFixed(1)} s, ${bufferedAhead().toFixed(1)} s buffered)`); });
+}
+document.addEventListener("visibilitychange", () => note(`screen ${document.visibilityState === "hidden" ? "locked / page in the background" : "on"}`));
+function bufferedAhead() {
+  const b = audio.buffered, t = audio.currentTime;
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) - t;
+  return 0;
+}
+async function reportProblem(btn) {
+  const msgs = document.querySelectorAll(".report-msg");
+  const text = prompt("What happened? (optional - e.g. \"stutters every few seconds\")", "");
+  if (text === null) return;   // (Cancel)
+  btn.disabled = true;
+  const st = current && current.type === "live" ? (stations.find((x) => x.slug === current.slug) || {}).name || current.slug : "";
+  const body = { note: text, station: st, app: asApp(), events: playerLog,
+    player: { playing, paused: audio.paused, readyState: audio.readyState, time: +audio.currentTime.toFixed(1),
+              buffered: +bufferedAhead().toFixed(1), muted: audio.muted, online: navigator.onLine } };
+  try {
+    const r = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json();
+    msgs.forEach((m) => { m.textContent = `✓ Reported at ${d.at} - just mention that time.`; });
+  } catch (e) {
+    msgs.forEach((m) => { m.textContent = "Couldn't reach the radio to report it - note the time yourself."; });
+  }
+  btn.disabled = false;
+}
+document.querySelectorAll("[data-report]").forEach((b) => b.addEventListener("click", () => reportProblem(b)));
+audio.addEventListener("emptied", driftReset);
+setInterval(() => {
+  if (!liveOn() || audio.paused || audio.readyState < 3 || dOff) { dLast = null; return; }
+  const wall = performance.now(), t = audio.currentTime;
+  if (dLast && !dWaited && t >= dLast.t) { dWall += (wall - dLast.wall) / 1000; dPlay += t - dLast.t; }
+  dLast = { wall, t }; dWaited = false;
+  if (dWall < DRIFT_MIN) return;
+  const rate = dPlay / dWall;
+  if (Math.abs(rate - 1) > DRIFT_OFF) {
+    dHits = dHits.filter((x) => Date.now() - x < 300000).concat(Date.now());
+    if (dHits.length >= 2) { dOff = true; console.log("stream drift again within 5 min - not checking any more this time"); return; }
+    console.log("stream drift: rate", rate.toFixed(3), "over", Math.round(dWall), "s of playing - reconnecting");
+    driftReset(); retries = 0; reconnect(`drift ${rate.toFixed(3)}`);
+    return;
+  }
+  if (dWall > 2 * DRIFT_MIN) { dPlay /= 2; dWall /= 2; }   // (a rolling average: the last minute or two count most)
+}, 2000);
+// (a new listen - another station, or Play after Stop - checks again)
+function driftFresh() { dOff = false; dHits = []; driftReset(); }
+
+function savePos() {
+  if (!current || current.type !== "pod" || !audio.src) return;
+  const t = audio.currentTime || 0;
+  store.set(posKey(current.slug, current.i), t >= current.ep.length - 30 ? "done" : t);
+}
+setInterval(() => { if (playing) savePos(); }, 5000);
+audio.addEventListener("ended", () => {
+  if (!current || current.type !== "pod") return;
+  store.set(posKey(current.slug, current.i), "done");
+  const next = current.pod.list[current.i + 1];
+  if (next) playEpisode(current.pod, next.i); else { playing = false; renderEpisodes(); paint(); }
+});
+
+// ---- shared controls ----
+// ---- the play / mute button follows the sound itself (it used to follow only what the page asked for, and could
+// show the wrong symbol: after changing stations quickly, or when the phone paused the sound - a call, Siri - or
+// when the page was slow). A start that's cut short by the next station's ("AbortError") isn't "stopped".
+let loadAt = 0;
+function startAudio() {
+  loadAt = Date.now();
+  const src = audio.src;
+  audio.play().catch((e) => {
+    if (e && e.name === "AbortError") return;      // (replaced by a newer start - that one decides)
+    if (audio.src !== src) return;
+    playing = false; paint();
+  });
+}
+audio.addEventListener("playing", () => { if (current && !playing) { playing = true; renderShelves(); } paint(); });
+audio.addEventListener("play", paint);
+audio.addEventListener("pause", () => {
+  // (a pause that isn't ours or a station change starting - the phone stopped it: show play)
+  // (not when the stream simply ended - the page reconnects that by itself)
+  if (playing && !stopping && !audio.ended && Date.now() - loadAt > 3000 && current) {
+    if (current.type === "pod") savePos();
+    playing = false; renderShelves(); renderEpisodes();
+  }
+  paint();
+});
+audio.addEventListener("volumechange", () => { if (current && current.type === "live" && audio.muted !== muted) { muted = audio.muted; } paint(); });
+setInterval(() => {   // (and a check every few seconds, in case an event was missed while the page was busy)
+  if (!current) return;
+  const sounding = !audio.paused && audio.readyState >= 3;
+  if (sounding && !playing) { playing = true; renderShelves(); paint(); }
+  if (current.type === "live" && audio.muted !== muted) { muted = audio.muted; paint(); }
+}, 3000);
+let stopping = false;
+
+function stop() {
+  stopping = true; setTimeout(() => { stopping = false; }, 500);
+  if (current && current.type === "pod") { savePos(); audio.pause(); playing = false; }   // (an episode pauses where it is)
+  else { playing = false; audio.pause(); audio.removeAttribute("src"); audio.load(); }    // (live: ends the stream)
+  renderShelves(); renderEpisodes(); paint();
+}
+function resume() {
+  if (!current) return;
+  if (current.type === "live") return playLive(current.slug);
+  if (!audio.src) return playEpisode(current.pod, current.i);   // (an episode put back after a refresh)
+  playing = true; startAudio(); renderShelves(); renderEpisodes(); paint();
+}
+const toggle = () => {
+  if (current && current.type === "live" && playing) { muted = !muted; audio.muted = muted; paint(); return; }  // (live: mute / unmute)
+  if (playing) stop(); else { muted = false; audio.muted = false; resume(); }
+};
+const skip = (d) => { if (current && current.type === "pod") { audio.currentTime = Math.max(0, Math.min(current.ep.length, audio.currentTime + d)); savePos(); tick(); } };
+$("miniBtn").onclick = toggle; $("npBtn").onclick = toggle;
+$("npBack").onclick = () => skip(-15); $("npFwd").onclick = () => skip(30);
+$("npSeek").addEventListener("input", (e) => { if (current && current.type === "pod") { audio.currentTime = current.ep.length * e.target.value / 1000; tick(); } });
+$("npSeek").addEventListener("change", savePos);
+$("miniOpen").onclick = () => openNP();
+const closeNP = () => { closeLyrics(); $("np").classList.remove("show"); document.body.style.overflow = anySheet() ? "hidden" : ""; };
+$("npDone").onclick = () => slideAway($("np"), closeNP);
+
+// ---- swipe a sheet down to close it (Now Playing, a podcast). Only from the sheet's top - scrolled down, a
+// downward swipe scrolls it back up as usual; sideways drags and the seek bar are left alone. The sheet follows
+// the finger; let go far enough down (or with a flick) and it slides away, else it springs back.
+function slideAway(el, close) {
+  el.style.transition = "transform .26s cubic-bezier(.2, .8, .2, 1)";
+  el.style.transform = "translateY(100%)";
+  setTimeout(() => { close(); el.style.transition = ""; el.style.transform = ""; }, 260);
+}
+function swipeToClose(el, close, atTop = (e) => el.scrollTop <= 0) {   // (atTop: may a pull start here - the sheet's own scroll by default)
+  let y0 = null, x0 = 0, t0 = 0, dy = 0, dragging = false, ev = null;
+  el.addEventListener("touchstart", (e) => {
+    y0 = null; ev = e;
+    if (e.touches.length !== 1 || !atTop(e) || e.target.closest("input[type=range]")) return;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); dy = 0; dragging = false;
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    const ddy = e.touches[0].clientY - y0, ddx = e.touches[0].clientX - x0;
+    if (!dragging) {
+      if (Math.abs(ddy) < 8 && Math.abs(ddx) < 8) return;
+      if (ddy <= 0 || Math.abs(ddx) > Math.abs(ddy) || !atTop(ev)) { y0 = null; return; }  // (a scroll, not a pull)
+      dragging = true; t0 = Date.now(); el.style.transition = "none";
+    }
+    e.preventDefault();
+    dy = Math.max(0, ddy);
+    el.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!dragging) { y0 = null; return; }
+    dragging = false; y0 = null;
+    const speed = dy / Math.max(1, Date.now() - t0);   // (px per ms)
+    if (dy > 140 || (dy > 30 && speed > 0.4)) slideAway(el, close);
+    else { el.style.transition = "transform .25s cubic-bezier(.2, .8, .2, 1)"; el.style.transform = ""; }
+  };
+  el.addEventListener("touchend", end, { passive: true });
+  el.addEventListener("touchcancel", end, { passive: true });
+}
+swipeToClose($("np"), closeNP);
+
+// ---- next / previous station: swipe the Now Playing page left (next) or right (previous), or the chevron
+// buttons labelled "Station" (back 2026-12-02 in that form - the old "Previous" / "Next" read as changing the song).
+// The order is the station's shelf, as shown (A-Z), going round. The artwork follows the finger, slides out,
+// and the new station's comes in from the other side. (Live stations only - podcasts have their own skips.)
+const genreList = (g) => stations.filter((s) => s.kind !== "podcast" && (s.genre || "Other") === g).sort((a, b) => a.name.localeCompare(b.name));
+function shelfOf(slug) {
+  if (current && current.from === "fav") {   // (started from favorites: your favorites, in your order)
+    const f = favStations().filter((s) => s.kind !== "podcast");
+    if (f.length >= 2 && f.some((s) => s.slug === slug)) return f;
+  }
+  if (current && String(current.from || "").startsWith("genre:")) {   // (started from a genre's row: that genre, A-Z)
+    const g = genreList(current.from.slice(6));
+    if (g.length >= 2 && g.some((s) => s.slug === slug)) return g;
+  }
+  for (const [, , test] of groups()) {
+    const list = stations.filter(test).filter((s) => s.kind !== "podcast").sort((a, b) => a.name.localeCompare(b.name));
+    if (list.some((s) => s.slug === slug)) return list;
+  }
+  return [];
+}
+// (Shuffle on - saved with the other settings: next is a random station - from your favorites if you started
+// there, else any live station - not one heard in the last few; back goes to the one you were on, like a music
+// player's shuffle; with nothing to go back to, back is random too)
+const shuffleBack = [];
+function shufflePool() {
+  if (current && current.from === "fav") {
+    const f = favStations().filter((s) => s.kind !== "podcast");
+    if (f.length >= 2 && f.some((s) => s.slug === current.slug)) return f;
+  }
+  if (current && String(current.from || "").startsWith("genre:")) {
+    const g = genreList(current.from.slice(6));
+    if (g.length >= 2 && g.some((s) => s.slug === current.slug)) return g;
+  }
+  return stations.filter((s) => s.kind !== "podcast");
+}
+function stepStation(dir) {
+  if (!current || current.type !== "live") return null;
+  let next = null;
+  if (prefs.shuffle) {
+    while (dir < 0 && !next && shuffleBack.length) { const back = shuffleBack.pop(); next = stations.find((s) => s.slug === back); }
+    if (!next) {
+      const pool = shufflePool(), recent = new Set([current.slug, ...shuffleBack.slice(-Math.min(5, pool.length - 2))]);
+      const fresh = pool.filter((s) => !recent.has(s.slug));
+      const from = fresh.length ? fresh : pool.filter((s) => s.slug !== current.slug);
+      if (!from.length) return null;
+      next = from[Math.floor(Math.random() * from.length)];
+      if (dir > 0) { shuffleBack.push(current.slug); if (shuffleBack.length > 50) shuffleBack.shift(); }
+    }
+  } else {
+    const list = shelfOf(current.slug), i = list.findIndex((s) => s.slug === current.slug);
+    if (list.length < 2 || i < 0) return null;
+    next = list[(i + dir + list.length) % list.length];
+  }
+  playLive(next.slug, current.from);
+  return next;
+}
+$("npPrevSt").onclick = () => swapArt(-1);
+$("npNextSt").onclick = () => swapArt(1);
+$("npShuffle").onclick = () => { shuffleBack.length = 0; setPrefs({ shuffle: !prefs.shuffle }); };
+$("npNextB").onclick = () => { if (current && current.type === "live") setPrefs({ np_next: prefs.np_next !== true }); };
+$("npRecentB").onclick = () => setPrefs({ np_recent: prefs.np_recent !== true });
+function swapArt(dir, from = 0) {  // (artwork out one side, the new station's in from the other)
+  const big = document.querySelector(".np .big");
+  big.style.transition = "translate .2s ease-in, opacity .2s ease-in";
+  big.style.translate = `${dir > 0 ? -110 : 110}vw 0`; big.style.opacity = "0";
+  setTimeout(() => {
+    stepStation(dir);
+    big.style.transition = "none"; big.style.translate = `${dir > 0 ? 60 : -60}vw 0`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      big.style.transition = "translate .3s cubic-bezier(.2, .8, .2, 1), opacity .3s"; big.style.translate = "0 0"; big.style.opacity = "";
+    }));
+  }, 200);
+}
+(function swipeStations() {
+  const el = $("np"), big = () => document.querySelector(".np .big");
+  let x0 = null, y0 = 0, t0 = 0, dx = 0, dragging = false;
+  el.addEventListener("touchstart", (e) => {
+    x0 = null;
+    if (e.touches.length !== 1 || !current || current.type !== "live" || e.target.closest("input[type=range], button")) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; dragging = false;
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (x0 === null) return;
+    const ddx = e.touches[0].clientX - x0, ddy = e.touches[0].clientY - y0;
+    if (!dragging) {
+      if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
+      if (Math.abs(ddy) >= Math.abs(ddx)) { x0 = null; return; }   // (up / down: a scroll or a pull to close)
+      dragging = true; t0 = Date.now(); big().style.transition = "none";
+    }
+    e.preventDefault();
+    dx = ddx;
+    big().style.translate = `${dx}px 0`; big().style.opacity = String(Math.max(.35, 1 - Math.abs(dx) / 500));
+  }, { passive: false });
+  const end = () => {
+    if (!dragging) { x0 = null; return; }
+    dragging = false; x0 = null;
+    const speed = Math.abs(dx) / Math.max(1, Date.now() - t0);
+    if (Math.abs(dx) > 90 || (Math.abs(dx) > 30 && speed > 0.4)) swapArt(dx < 0 ? 1 : -1);
+    else { big().style.transition = "translate .25s cubic-bezier(.2, .8, .2, 1), opacity .25s"; big().style.translate = "0 0"; big().style.opacity = ""; }
+  };
+  el.addEventListener("touchend", end, { passive: true });
+  el.addEventListener("touchcancel", end, { passive: true });
+})();
+swipeToClose($("pod"), closePod);
+$("npFav").onclick = () => { if (current) toggleFav(current.slug); };
+
+// ---- Station mix (Settings): how often ads / idents / DJs play. Normal = the rules as they always were. Picked
+// here, then Apply - the radio works out new timetables (stations keep playing) and switches over.
+const MIX_NORMAL = { ads_every: 12, ident_every: 3, dj_every: 5, talk_every: 15, intro_pct: 35, outro_pct: 20 };
+const MIX_STEPS = {
+  ads: { off: { ads_every: 0 }, less: { ads_every: 20 }, normal: { ads_every: 12 }, more: { ads_every: 6 } },
+  ident: { off: { ident_every: 0 }, less: { ident_every: 6 }, normal: { ident_every: 3 }, more: { ident_every: 2 } },
+  dj: { off: { dj_every: 0, talk_every: 0, intro_pct: 0, outro_pct: 0 }, less: { dj_every: 10, talk_every: 30, intro_pct: 18, outro_pct: 10 },
+        normal: { dj_every: 5, talk_every: 15, intro_pct: 35, outro_pct: 20 }, more: { dj_every: 3, talk_every: 8, intro_pct: 65, outro_pct: 40 } },
+};
+let mixDraft = null;
+const mixNow = () => Object.assign({}, MIX_NORMAL, prefs.mix || {});
+const sameMix = (a, b) => Object.keys(MIX_NORMAL).every((k) => +a[k] === +b[k]);
+function stepOf(group, mix) {
+  for (const [step, v] of Object.entries(MIX_STEPS[group])) if (Object.entries(v).every(([k, x]) => +mix[k] === x)) return step;
+  return "custom";
+}
+function renderMix() {
+  if (!mixDraft) mixDraft = mixNow();
+  document.querySelectorAll("[data-mix]").forEach((seg) => {
+    const step = stepOf(seg.dataset.mix, mixDraft);
+    seg.querySelectorAll("[data-step]").forEach((b) => b.classList.toggle("on", b.dataset.step === step));
+  });
+  document.querySelectorAll("[data-mix-num]").forEach((inp) => { if (document.activeElement !== inp) inp.value = mixDraft[inp.dataset.mixNum]; });
+  const changed = !sameMix(mixDraft, mixNow());
+  $("mixApply").disabled = !changed;
+  if (changed) $("mixStatus").textContent = "Not applied yet";
+  else if ($("mixStatus").textContent === "Not applied yet") $("mixStatus").textContent = "";
+}
+document.querySelectorAll("[data-mix]").forEach((seg) => seg.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-step]"); if (!b) return;
+  mixDraft = Object.assign({}, mixDraft, MIX_STEPS[seg.dataset.mix][b.dataset.step]); renderMix();
+}));
+document.querySelectorAll("[data-mix-num]").forEach((inp) => inp.addEventListener("input", () => {
+  const v = parseInt(inp.value, 10); mixDraft = Object.assign({}, mixDraft, { [inp.dataset.mixNum]: isNaN(v) ? 0 : Math.max(0, v) }); renderMix();
+}));
+$("mixApply").onclick = async () => {
+  $("mixApply").disabled = true; $("mixStatus").textContent = "Applying…";
+  await setPrefs({ mix: mixDraft });
+  mixDraft = null; renderMix();
+  loadJobs();
+};
+
+// ---- Settings (the gear): theme, endless rows, rebuild the schedules
+function themeCards() {
+  const pal = (id) => { const cs = getComputedStyle(probe(id)); return ["--bg", "--ink", "--accent", "--wash"].map((v) => cs.getPropertyValue(v).trim()); };
+  const logo = (game) => (stations.find((s) => s.game === game && s.game_logo) || {}).game_logo;
+  let html = (gtaMode() ? `<button class="tcard match${prefs.theme === "match" ? " on" : ""}" data-theme-pick="match"><div class="big">Match the Game</div>
+    <small>The theme of the playing station's game</small><div class="tn">${prefs.theme === "match" ? "On" : ""}</div></button>` : "") + `
+    <button class="tcard match mstation${prefs.theme === "station" ? " on" : ""}" data-theme-pick="station"><div class="big">Match the Station</div>
+    <small>Colours from the playing station's logo</small><div class="tn">${prefs.theme === "station" ? "On" : ""}</div></button>`;
+  for (const [id, game] of gtaMode() ? GAME_THEMES : []) {
+    const [bg, ink, acc, wash] = pal(id), lg = logo(game);
+    html += `<button class="tcard${prefs.theme === id ? " on" : ""}" data-theme-pick="${id}" aria-label="${esc(game)} theme"
+      style="--t-bg:${bg};--t-ink:${ink};--t-acc:${acc};--t-wash:${wash}"><span class="tw"></span>${lg ? `<img src="${lg}" alt="">` : ""}
+      <div class="tn"><span class="dot"></span>${esc(game.replace("GTA IV Episodes from Liberty City", "Episodes from LC").replace(/^GTA$/, "GTA (1997)"))}</div></button>`;
+  }
+  $("themeGrid").innerHTML = html;
+  // (closed by default: the theme in use shows next to its title)
+  const picked = prefs.theme === "match" ? "Match the Game" : prefs.theme === "station" ? "Match the Station" : (GAME_THEMES.find(([id]) => id === prefs.theme) || [])[1];
+  $("themeCur").textContent = picked ? "· " + picked.replace("GTA IV Episodes from Liberty City", "Episodes from LC").replace(/^GTA$/, "GTA (1997)") : "";
+}
+let _probe = null;
+function probe(id) {   // (an element with that theme's colours - read for the cards)
+  if (!_probe) { _probe = document.createElement("div"); _probe.style.display = "none"; document.body.appendChild(_probe); }
+  _probe.dataset.theme = id;
+  return _probe;
+}
+function renderSettings() {
+  renderMix();
+  themeCards();
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.classList.toggle("on", b.dataset.themePick === (prefs.theme || "system")));
+  $("endlessT").checked = prefs.endless !== false;
+  $("nightlyT").checked = prefs.nightly_scan === true;
+  $("sideT").checked = prefs.side_files === true;
+  $("appVersion").textContent = appVersion ? `Wavelength ${appVersion}` : "Wavelength";
+}
+// ---- the job queue (Settings): Rebuild / Scan / Apply / the nightly scan - the one running (with its progress)
+// and the ones waiting, each with Cancel; buttons always add to the queue
+let jobsPoll = null, jobsBusy = false;
+const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function jobLine(j) {
+  if (j.phase === "cancelling") return "Stopping - nothing will change";
+  if (j.phase === "reading") return "Reading the music library on the NAS…";
+  if (j.phase === "scheduling") return j.total ? `Working out timetables: ${j.done} of ${j.total}` : "Working out timetables…";
+  if (j.phase && j.phase !== "starting" && j.phase !== "waiting") return j.total ? `${j.phase}: ${j.done} of ${j.total}` : `${j.phase}…`;
+  return "Starting…";
+}
+function showJobs(v) {
+  gearBusy(v && v.current && v.current.label);
+  if (!v) return;
+  const cur = v.current, waiting = v.queue || [];
+  let html = "";
+  if (cur) html += `<div class="job"><div class="jt"><b>${esc(cur.label)}</b><span>${esc(jobLine(cur))}</span>
+      <div class="bar"><i style="width:${cur.total ? Math.round(100 * cur.done / cur.total) : cur.phase === "reading" ? 8 : 0}%"></i></div></div>
+      ${cur.phase === "cancelling" ? "" : `<button class="x" data-cancel="${cur.id}">Cancel</button>`}</div>`;
+  for (const j of waiting) html += `<div class="job waiting"><div class="jt"><b>${esc(j.label)}</b><span>Waiting</span></div>
+      <button class="x" data-cancel="${j.id}">Cancel</button></div>`;
+  if (v.last && !cur) html += `<p class="job-last">Last: ${esc(v.last.label)} - ${v.last.outcome === "done" ? "finished" : v.last.outcome} ${clock(v.last.finished)}</p>`;
+  $("jobs").innerHTML = html;
+  // (the Station mix: where its Apply is)
+  const mixJob = [cur, ...waiting].find((j) => j && j.kind === "mix");
+  if (mixJob) $("mixStatus").textContent = mixJob === cur ? "New timetables on the way…" : "Waiting in the queue";
+  else if (["New timetables on the way…", "Waiting in the queue", "Applying…"].includes($("mixStatus").textContent)) $("mixStatus").textContent = "Applied";
+  const busy = !!(cur || waiting.length);
+  if (jobsBusy && !busy) loadStations();   // (finished: the stations as they are now)
+  jobsBusy = busy;
+  clearTimeout(jobsPoll);
+  if (busy && $("settings").classList.contains("show")) jobsPoll = setTimeout(loadJobs, 1500);
+}
+// ---- Settings' Last.fm key: the radio checks it with Last.fm before keeping it, and only ever tells the page
+// whether one is set (with its last 4 characters) - the key itself stays on the radio.
+function showLfm(d, msg, bad) {
+  const st = $("lfmStatus");
+  st.className = "lfm-status" + (bad ? " err" : d && d.set ? " on" : "");
+  st.textContent = msg || (d && d.set ? `Connected - key ending ${d.hint}${d.from === "env" ? " (from the radio's .env file)" : ""}` : "Not set up - Last.fm extras are off.");
+  $("lfmRemove").hidden = !(d && d.set && d.from === "settings");
+  if (d) $("lfmCur").textContent = d.set ? "Connected" : "Off";   // (shown next to the closed drop-down)
+}
+async function loadLfm() { try { showLfm(await (await fetch("/api/lastfm", { cache: "no-store" })).json()); } catch (e) {} }
+async function saveLfm(key) {
+  $("lfmSave").disabled = true; showLfm(null, key ? "Checking the key with Last.fm…" : "Removing…");
+  try {
+    const d = await (await adminFetch("/api/lastfm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) })).json();
+    if (d.ok) { $("lfmKey").value = ""; showLfm(d, d.set ? `Saved - key ending ${d.hint}. Song and artist extras turn on for the next song.` : null); extraKey = null; }
+    else showLfm(d, d.error || "Couldn't save the key.", true);
+  } catch (e) { showLfm(null, "Couldn't reach the radio.", true); }
+  $("lfmSave").disabled = false;
+}
+$("lfmSave").onclick = () => { const k = $("lfmKey").value.trim(); if (k) saveLfm(k); else $("lfmKey").focus(); };
+$("lfmKey").addEventListener("keydown", (e) => { if (e.key === "Enter") $("lfmSave").click(); });
+$("lfmRemove").onclick = () => saveLfm("");
+
+// ---- the gear turns while a job runs: the station list says so (every 20 s); while it turns, the jobs are
+// checked every 5 s so it stops soon after the job ends
+function gearBusy(job) {
+  $("gearBtn").classList.toggle("busy", !!job);
+  $("gearBtn").setAttribute("aria-label", job ? `Settings - ${job} running` : "Settings");
+  clearTimeout(gearBusy.t);
+  if (job) gearBusy.t = setTimeout(async () => {
+    try { const v = await (await fetch("/api/jobs", { cache: "no-store" })).json(); gearBusy(v.current && v.current.label); } catch (e) { gearBusy(job); }
+  }, 5000);
+}
+
+async function loadJobs() { try { showJobs(await (await fetch("/api/jobs", { cache: "no-store" })).json()); } catch (e) {} }
+$("jobs").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-cancel]"); if (!b) return;
+  b.disabled = true; b.textContent = "…";
+  try { const r = await adminFetch("/api/jobs/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: +b.dataset.cancel }) }); if (r.ok) showJobs(await r.json()); else loadJobs(); } catch (e) {}
+});
+$("gearBtn").onclick = async () => {
+  mixDraft = null; renderSettings(); loadLfm(); $("settings").scrollTop = 0; $("settings").classList.add("show"); document.body.style.overflow = "hidden";
+  loadJobs();
+};
+const closeSettings = () => { $("settings").classList.remove("show"); clearTimeout(jobsPoll); document.body.style.overflow = anySheet() ? "hidden" : ""; };
+$("setDone").onclick = () => slideAway($("settings"), closeSettings);
+swipeToClose($("settings"), closeSettings);
+$("themeSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-theme-pick]"); if (b) setPrefs({ theme: b.dataset.themePick }); });
+$("themeGrid").addEventListener("click", (e) => { const b = e.target.closest("[data-theme-pick]"); if (b) setPrefs({ theme: b.dataset.themePick }); });
+$("endlessT").addEventListener("change", (e) => setPrefs({ endless: e.target.checked }));
+$("nightlyT").addEventListener("change", (e) => setPrefs({ nightly_scan: e.target.checked }));
+$("sideT").addEventListener("change", (e) => setPrefs({ side_files: e.target.checked }));
+$("brandSave").addEventListener("click", async () => {
+  await setPrefs({ brand_name: $("brandIn").value.trim() });
+  try { const d = await (await fetch("/api/stations")).json(); applyBrand(d.brand); } catch (e) {}
+  $("brandMsg").textContent = $("brandIn").value.trim() ? "✓ Name saved." : "✓ Back to the default name.";
+});
+$("brandIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("brandSave").click(); });
+$("logoUp").addEventListener("click", () => $("logoFile").click());
+$("logoFile").addEventListener("change", () => {
+  const f = $("logoFile").files[0]; if (!f) return;
+  if (f.size > 8 * 1024 * 1024) { $("brandMsg").textContent = "That picture is too big (8 MB at most)."; return; }
+  const rd = new FileReader();
+  rd.onload = () => { postLogo({ image: rd.result }); $("logoFile").value = ""; };
+  rd.readAsDataURL(f);
+});
+$("logoReset").addEventListener("click", () => postLogo({ reset: true }));
+$("gtaT").addEventListener("change", async (e) => {
+  await setPrefs({ preset: e.target.checked ? "gta" : "none" });
+  try { const d = await (await fetch("/api/stations")).json(); applyBrand(d.brand); } catch (err) {}
+});
+$("lockBtn").addEventListener("click", async () => {
+  if (adminPw()) { try { localStorage.removeItem(ADMIN_KEY); } catch (e) {} renderLock(); }
+  else await unlockRadio();
+});
+for (const [id, url] of [["rebuildBtn", "/api/rebuild"], ["scanBtn", "/api/scan"], ["metaBtn", "/api/meta"]]) {   // (always: added to the queue)
+  $(id).onclick = async () => {
+    try { const r = await adminFetch(url, { method: "POST" }); if (r.ok) showJobs(await r.json()); } catch (e) {}
+  };
+}
+
+// ---- a game's page: tap its logo (or "N stations ›") on a shelf - all its stations in a grid, top to bottom.
+// Swipe down from the top (or Done) to close; the mini player, Now Playing and podcasts open over it.
+let gameOpen = null;
+function renderGame() {
+  if (!gameOpen) return;
+  const genre = gameOpen.startsWith("genre:") ? gameOpen.slice(6) : null;
+  const secs = genre ? [[genre, genreStations(genre)]].filter(([, l]) => l.length)
+    : gameOpen === "Favorites" ? [["Favorites", favStations()]].filter(([, l]) => l.length)
+    : groups().filter(([game, , , gameName]) => (gameName || game) === gameOpen)
+      .map(([game, label, test]) => [label, stations.filter(test).sort((a, b) => a.name.localeCompare(b.name))])
+      .filter(([, list]) => list.length);
+  const all = secs.flatMap(([, list]) => list);
+  if (!all.length) { if (gameOpen === "Favorites") { $("gameList").innerHTML = '<p class="set-note">No favorites yet - tap the heart on a station.</p>'; $("gameList").dataset.k = ""; } return; }
+  const fav = gameOpen === "Favorites", plain = fav || !!genre;
+  $("gameLogo").src = plain ? "" : all[0].game_logo || ""; $("gameLogo").alt = gameOpen; $("gameLogo").hidden = plain || !all[0].game_logo;
+  $("gameName").innerHTML = fav ? `<span class="fav-h">${HEART_ON}Favorites</span>` : genre ? esc(genre) : all[0].game_logo ? "" : esc(gameOpen);
+  $("gameYear").textContent = [plain ? "" : all[0].year || "", `${all.length} station${all.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  const titled = secs.length > 1;  // (GTA VI: Music / Talk Radio / Podcasts)
+  const key = secs.map(([l, list]) => l + ":" + list.map((x) => x.slug).join(",")).join("|");
+  if ($("gameList").dataset.k !== key) {  // (built once; a refresh only brings the tiles up to date)
+    $("gameList").dataset.k = key;
+    $("gameList").innerHTML = secs.map(([label, list]) => `<section class="game-sec">${titled ? `<h3>${esc(label)}</h3>` : ""}
+      <div class="game-grid">${list.map(() => `<button class="tile"></button>`).join("")}</div></section>`).join("");
+  }
+  const tiles = $("gameList").querySelectorAll(".tile");
+  all.forEach((st, i) => setTile(tiles[i], st));
+}
+function openGame(g) {
+  gameOpen = g; $("gameList").dataset.k = ""; renderGame();
+  $("game").scrollTop = 0; $("game").classList.add("show"); document.body.style.overflow = "hidden";
+}
+const closeGame = () => { $("game").classList.remove("show"); gameOpen = null; document.body.style.overflow = anySheet() ? "hidden" : ""; };
+$("gameDone").onclick = () => slideAway($("game"), closeGame);
+$("gameList").addEventListener("click", tileClick);
+swipeToClose($("game"), closeGame);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!$("lyrv").hidden) closeLyrics(); else if ($("np").classList.contains("show")) $("npDone").click(); else if ($("pod").classList.contains("show")) $("podDone").click();
+  else if ($("settings").classList.contains("show")) $("setDone").click();
+  else if ($("game").classList.contains("show")) $("gameDone").click();
+});
+// ---- Lyrics on Now Playing (LRCLIB via the radio): looked up once per song as it comes on; synced lines follow
+// the song's clock (when it started on the radio, the same clock the progress bar uses), and a hand-scroll stops
+// the following for a few seconds. Hidden when the song has none - and for DJs, adverts, talk.
+let lyrKey = null, lyrLines = null, lyrOn = -1, lyrHand = 0, lyrHas = false;
+async function loadLyrics(n) {
+  const key = n && n.is_song ? `${n.artist}|${n.title}` : null;
+  if (key === lyrKey) return;
+  lyrKey = key; lyrLines = null; lyrOn = -1; lyrHas = false; $("lyrvLines").innerHTML = ""; $("lyrvLines").scrollTop = 0;
+  if (!key) { if (!$("lyrv").hidden) closeLyrics(); paint(); return; }
+  let d;
+  try { d = await (await fetch(`/api/lyrics?artist=${encodeURIComponent(n.artist)}&title=${encodeURIComponent(n.title)}&length=${n.length || 0}`)).json(); } catch (e) { return; }
+  if (key !== lyrKey) return;
+  const box = $("lyrvLines");
+  if (d.synced) {
+    lyrLines = d.synced.split("\n").map((l) => { const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/); return m ? [60 * +m[1] + +m[2], m[3]] : null; })
+      .filter((x) => x && x[1].trim());
+    box.className = "lyrv-lines";
+    box.innerHTML = lyrLines.map(([, t]) => `<p>${esc(t)}</p>`).join("") + `<div class="src">Lyrics from LRCLIB</div>`;
+  } else if (d.plain) {
+    box.className = "lyrv-lines plain";
+    box.innerHTML = d.plain.split("\n").map((t) => `<p>${esc(t) || "&nbsp;"}</p>`).join("") + `<div class="src">Lyrics from LRCLIB</div>`;
+  }
+  lyrHas = !!(d.synced || d.plain);
+  if (!lyrHas && !$("lyrv").hidden) closeLyrics();
+  paint();
+}
+function followLyrics(el, force) {   // (from tick: the line being sung, bright, about a third of the way down)
+  if (!lyrLines || $("lyrv").hidden) return;
+  let i = -1;
+  for (let j = 0; j < lyrLines.length && lyrLines[j][0] <= el; j++) i = j;
+  if (i === lyrOn && !force) return;
+  const box = $("lyrvLines"), ps = box.querySelectorAll("p");
+  lyrOn = i;
+  ps.forEach((p, k) => {
+    const d = Math.abs(k - Math.max(0, i));
+    p.classList.toggle("on", k === i);
+    // (further from the line being sung: more blurred - the letters themselves see-through, only their glow shows)
+    const b = Math.min(3.5, 0.6 + d * 0.55);
+    if (k === i || i < 0 && k === 0) { p.style.color = ""; p.style.textShadow = ""; }
+    else { p.style.color = "transparent"; p.style.textShadow = `0 0 ${(b * 1.6).toFixed(1)}px rgba(255, 255, 255, ${Math.max(0.2, 0.42 - d * 0.03).toFixed(2)})`; }
+  });
+  if (ps[Math.max(0, i)] && Date.now() - lyrHand > 4000) {
+    const p = ps[Math.max(0, i)], r = p.getBoundingClientRect(), b = box.getBoundingClientRect();
+    box.scrollTop += (r.top - b.top) - box.clientHeight * 0.3;
+  }
+}
+// (the controls: shown for 4 s after opening, a tap or a button press; a tap while they show hides them)
+function lyrWake(show = true) {
+  clearTimeout(lyrWake.t);
+  $("lyrv").classList.toggle("idle", !show);
+  if (show) lyrWake.t = setTimeout(() => $("lyrv").classList.add("idle"), 4000);
+}
+$("lyrv").addEventListener("click", (e) => {
+  // (using a control: stay a while longer. The tap's path, not its target: mute redraws its icon as it's
+  //  pressed, and the tapped icon is gone from the page by the time the tap gets here)
+  if (e.composedPath().some((n) => n.classList && n.classList.contains("lyrv-bot"))) { lyrWake(true); return; }
+  lyrWake($("lyrv").classList.contains("idle"));
+});
+function openLyrics() {
+  if (!lyrHas) return;
+  $("lyrv").hidden = false; lyrOn = -2; lyrWake(true); paint(); tick();
+  requestAnimationFrame(() => { $("lyrvLines").style.scrollBehavior = "auto"; followLyrics(lyrNow(), true); $("lyrvLines").style.scrollBehavior = ""; });
+}
+function closeLyrics() { $("lyrv").hidden = true; }
+const lyrNow = () => { const n = detail && detail.slug === (current || {}).slug && detail.now; return n ? heardNow() - n.start + (n.lead || 0) : 0; };
+$("npLyrics").onclick = openLyrics;
+$("lyrvClose").onclick = closeLyrics;
+// (pull down to go back to Now Playing: from the top (cover, names), or on the lyrics when they're scrolled right
+//  up - anywhere else a drag scrolls the lyrics, as in Apple Music)
+swipeToClose($("lyrv"), closeLyrics, (e) => !e || !e.target.closest(".lyrv-lines, .lyrv-bot") || (!!e.target.closest(".lyrv-lines") && $("lyrvLines").scrollTop <= 0));
+$("lyrvBtn").onclick = () => toggle();
+$("lyrvPrev").onclick = () => stepStation(-1);
+$("lyrvNext").onclick = () => stepStation(1);
+// (scrolling by hand: every line sharp for a few seconds, then back to following the song)
+for (const ev of ["touchmove", "wheel"]) $("lyrvLines").addEventListener(ev, () => {
+  lyrHand = Date.now(); $("lyrvLines").classList.add("hand");
+  clearTimeout(followLyrics.t); followLyrics.t = setTimeout(() => { $("lyrvLines").classList.remove("hand"); followLyrics(lyrNow(), true); }, 4000);
+}, { passive: true });
+
+// ---- Last.fm extras on Now Playing (the radio has a Last.fm key): looked up once per song as it comes on
+let extraKey = null;
+async function loadExtra(n) {
+  const key = n && n.is_song ? `${n.artist}|${n.title}` : null;
+  if (key === extraKey) return;
+  extraKey = key;
+  if (!key) { $("npTags").hidden = true; $("npAboutH").hidden = true; return; }
+  let d;
+  try { d = await (await fetch(`/api/extra?artist=${encodeURIComponent(n.artist)}&title=${encodeURIComponent(n.title)}`)).json(); } catch (e) { return; }
+  if (key !== extraKey) return;   // (the song changed meanwhile)
+  if (!d.enabled || d.error) { $("npTags").hidden = true; $("npAboutH").hidden = true; return; }
+  $("npTags").innerHTML = (d.tags || []).slice(0, 5).map((t) => `<span>${esc(t)}</span>`).join("");
+  $("npTags").hidden = !(d.tags || []).length;
+  $("npAboutT").textContent = `About ${d.artist || n.artist}`;
+  $("npBio").textContent = d.bio || ""; $("npBio").hidden = !d.bio; $("npBio").classList.remove("open");
+  const sim = d.similar || [];
+  $("npSim").innerHTML = sim.length ? `<span class="lbl">Similar artists</span>` + sim.map((x) => x.stations.length
+      ? `<button data-st="${esc(x.stations[0])}" aria-label="Play ${esc(x.name)} - on ${esc(x.stations.length)} station(s)">${esc(x.name)} ›</button>`
+      : `<span>${esc(x.name)}</span>`).join("") : "";
+  $("npAboutH").hidden = !d.bio && !sim.length; paint();
+}
+$("npBio").onclick = () => $("npBio").classList.toggle("open");
+$("npSim").addEventListener("click", (e) => { const b = e.target.closest("[data-st]"); if (b) playLive(b.dataset.st, current && current.from); });
+
+// ---- "About the Station" on Now Playing (above Up Next, open unless you close it - remembered): its hosts with
+// their photos, genre and a short description. From CACHE/bios.json via
+// /api/bio. Tapping the station's name at the top opens it and scrolls down to it.
+let stKey = null, stEmpty = true;
+async function loadStation(slug) {
+  if (slug === stKey) return;
+  stKey = slug; $("npSt").innerHTML = ""; stEmpty = true;
+  if (!slug) return;
+  let d;
+  try { d = await (await fetch(`/api/bio/${slug}`, { cache: "no-store" })).json(); } catch (e) { stKey = null; return; }
+  if (slug !== stKey) return;
+  stEmpty = !d.description && !d.hosts.length && !d.genre;
+  const initials = (n) => n.replace(/\(.*?\)/g, "").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  $("npSt").innerHTML = `<div class="bio-chips">${[d.genre, d.game + (d.year ? " · " + d.year : ""), d.loop ? "Full broadcast" : ""].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+    ${d.hosts.length ? `<div class="bio-hosts">${d.hosts.map((h) => {
+      const m = h.name.match(/^(.*?)\s*\((.*)\)\s*$/), name = m ? m[1] : h.name, role = m ? m[2] : "Host";
+      return `<div class="bio-host">${h.image ? `<img src="${h.image}" alt="" loading="lazy">` : `<span class="ph">${esc(initials(name))}</span>`}<div><b>${esc(name)}</b><small>${esc(role)}</small></div></div>`;
+    }).join("")}</div>` : ""}
+    ${d.description ? `<p class="bio-desc">${esc(d.description)}</p>` : ""}
+
+`;
+  paint();
+}
+$("npStB").onclick = () => setPrefs({ np_station: prefs.np_station === false });
+$("npAboutB").onclick = () => setPrefs({ np_artist: prefs.np_artist !== true });
+document.querySelector(".np .station").addEventListener("click", () => {
+  if (!current || current.type !== "live") return;
+  if (prefs.np_station === false) setPrefs({ np_station: true });
+  setTimeout(() => $("npStH").scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+});
+
+function openNP() { if (!current) return; $("np").classList.add("show"); document.body.style.overflow = "hidden"; if (current.type === "live") loadDetail(); paint(); }
+
+async function loadDetail() {
+  if (!current || current.type !== "live") return;
+  try {
+    const d = await (await fetch(`/api/station/${current.slug}`, { cache: "no-store" })).json();
+    clockSkew = d.server_time - Date.now() / 1000;
+    detail = d; paint();
+  } catch (e) {}
+}
+
+function paint() {
+  if (prefs.theme === "match" || prefs.theme === "station") applyTheme();
+  $("mini").classList.toggle("show", !!current);
+  const pod = current && current.type === "pod";
+  // (a podcast: the play / pause symbols; a live station: Mute / Unmute - it keeps playing underneath)
+  // (symbols only, as the user asked 2026-12-02 - the words stay as the buttons' spoken labels)
+  const [html, aria] = pod ? (playing ? [ICON.pause, "Pause"] : [ICON.play, "Play"])
+    : !playing || !current ? [ICON.play, "Play"]
+    : muted ? [ICON.muted, "Unmute"] : [ICON.sound, "Mute"];
+  for (const id of ["miniBtn", "npBtn", "lyrvBtn"]) {
+    const b = $(id);
+    if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }
+    b.setAttribute("aria-label", aria);
+    b.classList.add("icon-only"); b.classList.toggle("is-muted", !pod && playing && muted);
+  }
+  $("np").classList.toggle("paused", !playing || (!pod && muted));
+  const favSlug = current && current.slug;
+  $("npFav").hidden = !favSlug;
+  if (favSlug) { const f = isFav(favSlug); $("npFav").innerHTML = f ? HEART_ON : HEART_OFF; $("npFav").classList.toggle("on", f);
+    $("npFav").setAttribute("aria-label", f ? "Remove from favorites" : "Add to favorites"); }
+  ["npSeekWrap", "npBack", "npFwd"].forEach((id) => { $(id).hidden = !pod; });
+  $("npProg").hidden = !!pod; $("npLive").hidden = !!pod;
+  // (a full broadcast - one long recording - has no songs to list: no Up Next / Recently Played)
+  const loop = !pod && current && current.type === "live" && !!(stations.find((x) => x.slug === current.slug) || {}).loop;
+  const live = !pod && current && current.type === "live";
+  // (each list's heading has an arrow that opens / closes it - saved; live stations only, a podcast's always open)
+  const nextOpen = !live || prefs.np_next === true, recentOpen = prefs.np_recent === true;   // (closed unless opened)
+  $("npRecentH").hidden = !!pod || loop; $("npRecent").hidden = !!pod || loop || !recentOpen;
+  $("npNextH").hidden = loop; $("npNext").hidden = loop || !nextOpen;
+  $("npNextB").classList.toggle("closed", !nextOpen); $("npNextB").setAttribute("aria-expanded", String(nextOpen));
+  $("npRecentB").classList.toggle("closed", !recentOpen); $("npRecentB").setAttribute("aria-expanded", String(recentOpen));
+  $("npNextB").querySelector(".chev").style.display = live ? "" : "none";
+  // (About the Station / About the Artist: under the lists, closed until opened - live stations only)
+  const stOpen = prefs.np_station !== false, arOpen = prefs.np_artist === true;   // (the station's: open unless closed)
+  $("npStH").hidden = !live; $("npSt").hidden = !live || !stOpen;
+  $("npStB").classList.toggle("closed", !stOpen); $("npStB").setAttribute("aria-expanded", String(stOpen));
+  $("npAbout").hidden = !live || $("npAboutH").hidden || !arOpen;
+  $("npAboutB").classList.toggle("closed", !arOpen); $("npAboutB").setAttribute("aria-expanded", String(arOpen));
+  if (live) loadStation(current.slug);
+  // (back / next station, Shuffle and the lists button: live stations only - podcasts have their own skips)
+  $("npPrevSt").hidden = $("npNextSt").hidden = !live;
+  $("npOpts").hidden = !live;
+  $("npShuffle").classList.toggle("on", !!prefs.shuffle); $("npShuffle").setAttribute("aria-pressed", String(!!prefs.shuffle));
+  if (!current) return;
+  let art, t1, t2, album, logo, sname, game, next = [], recent = [];
+  if (pod) {
+    const p = current.pod, ep = current.ep;
+    art = logo = p.art; sname = p.name; game = `${p.game} · Podcast`;
+    t1 = ep.title; t2 = p.name; album = [ep.number ? `Episode #${ep.number}` : null, mins(ep.length)].filter(Boolean).join(" · ");
+    next = p.list.slice(current.i + 1, current.i + 6).map((x) => ({ title: x.title, artist: x.number ? `Episode #${x.number}` : p.name, art: p.art, when: mins(x.length) }));
+    $("miniT1").textContent = ep.title; $("miniT2").textContent = p.name;
+  } else {
+    const st = detail && detail.slug === current.slug ? detail : stations.find((s) => s.slug === current.slug);
+    if (!st) return;
+    const n = st.now || {};
+    art = n.art || st.art; logo = st.art; sname = st.name; game = st.game;
+    const show = !n.is_song && subOf(n, st) !== n.artist;   // (a show / episode on a talk station)
+    t1 = n.is_song ? n.title : show ? n.title : st.name;
+    t2 = n.is_song ? n.artist : show ? st.name : (n.artist || "Live");
+    album = [n.album, n.year, n.genre].filter(Boolean).join(" · ");
+    if (detail && detail.slug === current.slug) {
+      next = (detail.next || []).map((x) => ({ ...x, when: x.start - now() < 60 ? "next" : "in " + Math.round((x.start - now()) / 60) + " min" }));
+      recent = (detail.recent || []).map((x) => ({ ...x, when: Math.max(1, Math.round((now() - x.start - x.length) / 60)) + " min ago" }));
+    }
+    $("miniT1").textContent = t1; $("miniT2").textContent = n.is_song ? `${n.artist} · ${st.name}` : `${t2} · ${st.game}`;
+  }
+  $("miniArt").src = art;
+  $("npLogo").src = logo; $("npStation").textContent = sname; $("npGame").textContent = game;
+  const img = $("npArt"); if (img.getAttribute("src") !== art) { img.src = art; img.className = isLogo(art) ? "logo" : ""; }
+  $("npBg").style.backgroundImage = `url("${art}")`;
+  $("npTitle").textContent = t1; $("npArtist").textContent = t2; $("npAlbum").textContent = album;
+  loadLyrics(!pod && current.type === "live" ? ((detail && detail.slug === current.slug ? detail : stations.find((s) => s.slug === current.slug)) || {}).now : null);
+  $("npLyrics").hidden = !lyrHas;
+  if (!$("lyrv").hidden) {
+    $("lyrvArt").src = art; $("lyrvBg").style.backgroundImage = `url("${art}")`;
+    $("lyrvT1").textContent = t1; $("lyrvT2").textContent = t2;
+  }
+  loadExtra(!pod && current.type === "live" ? ((detail && detail.slug === current.slug ? detail : stations.find((s) => s.slug === current.slug)) || {}).now : null);
+  $("npNextHT").textContent = pod ? "Next Episodes" : "Up Next";
+  const li = (x) => `<li><img src="${x.art}" alt="" loading="lazy"><div class="m"><div class="l1">${esc(x.title)}</div><div class="l2">${esc(x.artist)}${x.album ? " · " + esc(x.album) : ""}</div></div><span class="when">${esc(x.when)}</span></li>`;
+  $("npNext").innerHTML = next.length ? next.map(li).join("") : `<li class="empty">${pod ? "This is the last episode." : ""}</li>`;
+  $("npRecent").innerHTML = recent.map(li).join("") || `<li class="empty"></li>`;
+  // (a section with nothing in it isn't shown at all - a talk station's Up Next / Recently Played, a station with no
+  //  details yet - and comes back as soon as there is something)
+  if (!next.length) { $("npNextH").hidden = true; $("npNext").hidden = true; }
+  if (!recent.length) { $("npRecentH").hidden = true; $("npRecent").hidden = true; }
+  if (stEmpty) { $("npStH").hidden = true; $("npSt").hidden = true; }
+  tick();
+  if ("mediaSession" in navigator) {   // (the lock screen and Control Centre on iPhone)
+    // (the album line: the song's album and year with the station - "Hurry Up, We're Dreaming (2011) · Non-Stop-Pop FM";
+    //  between songs and for podcasts: the station / show and its game. Artwork in every size the phone asks for.)
+    const ln = !pod && current.type === "live" ? ((detail && detail.slug === current.slug ? detail : stations.find((s) => s.slug === current.slug)) || {}).now || {} : {};
+    const albumLine = ln.is_song && ln.album ? `${ln.album}${ln.year ? ` (${ln.year})` : ""} · ${sname}` : `${sname} · ${game}`;
+    const abs = (u) => new URL(u, location.href).href;
+    const thumbable = /^\/art\/(song|station|game|host)\/[A-Za-z0-9._-]+\.(jpg|png|webp)$/.test(art);
+    const type = /\.png$|\.webp$/.test(art) ? "image/png" : /\.svg$/.test(art) ? "image/svg+xml" : "image/jpeg";
+    const artwork = (thumbable ? [96, 128, 192, 256, 384, 512].map((px) => ({ src: abs(`/art/thumb/${px}${art.slice(4)}`), sizes: `${px}x${px}`, type })) : [])
+      .concat([{ src: abs(art), sizes: "600x600", type }]);
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t1, artist: t2, album: albumLine, artwork });
+    navigator.mediaSession.setActionHandler("play", resume);
+    navigator.mediaSession.setActionHandler("pause", stop);
+    navigator.mediaSession.setActionHandler("stop", stop);
+    navigator.mediaSession.setActionHandler("seekbackward", pod ? () => skip(-15) : null);
+    navigator.mediaSession.setActionHandler("seekforward", pod ? () => skip(30) : null);
+    navigator.mediaSession.setActionHandler("seekto", pod ? (d) => { audio.currentTime = d.seekTime; savePos(); } : null);
+    // (a live station: the lock screen's / headphones' previous and next change the station - like the arrows on
+    // Now Playing, Shuffle and the genre / favorites you started from included)
+    const live = !pod && current && current.type === "live";
+    for (const [act, dir] of [["previoustrack", -1], ["nexttrack", 1]]) {
+      try { navigator.mediaSession.setActionHandler(act, live ? () => { stepStation(dir); } : null); } catch (e) {}
+    }
+  }
+}
+function tick() {
+  if (!current) return;
+  if (current.type === "pod") {
+    const len = current.ep.length, el = audio.currentTime || epState(current.slug, current.ep).pos || 0;
+    if (document.activeElement !== $("npSeek")) $("npSeek").value = Math.round(1000 * el / Math.max(1, len));
+    $("npSEl").textContent = mmss(el); $("npSLen").textContent = "-" + mmss(len - el);
+    if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && playing) {
+      try { navigator.mediaSession.setPositionState({ duration: len, position: Math.min(el, len), playbackRate: 1 }); } catch (e) {}
+    }
+    return;
+  }
+  const st = detail && detail.slug === current.slug ? detail : null;
+  if (!st || !st.now) return;
+  const n = st.now, el = Math.max(0, Math.min(n.length, heardNow() - n.start));
+  $("npFill").style.width = (100 * el / Math.max(1, n.length)) + "%";
+  $("npEl").textContent = mmss(el); $("npLen").textContent = "-" + mmss(n.length - el);
+  followLyrics(heardNow() - n.start + (n.lead || 0));   // (lyrics count from the track's very start - the radio skips its silence)
+  if (!$("lyrv").hidden) {
+    $("lyrvFill").style.width = (100 * el / Math.max(1, n.length)) + "%";
+    $("lyrvEl").textContent = mmss(el); $("lyrvLen").textContent = "-" + mmss(n.length - el);
+  }
+  // (the lock screen's progress bar for the song on air: set when it starts and every few seconds after - not
+  //  draggable, a live station can't be wound)
+  if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && playing && n.length > 0
+      && (tick.song !== n.start || Date.now() - (tick.at || 0) > 5000)) {
+    tick.song = n.start; tick.at = Date.now();
+    try { navigator.mediaSession.setPositionState({ duration: n.length, position: Math.max(0, Math.min(el, n.length)), playbackRate: 1 }); } catch (e) {}
+  }
+  if (el >= n.length - 0.5) loadDetail();   // (the next song is on: refresh)
+}
+setInterval(tick, 1000);
+setInterval(() => { if (current && current.type === "live") loadDetail(); }, 15000);
+setInterval(loadStations, 20000);
+window.addEventListener("pagehide", savePos);
+
+renderSeg(); loadStations();
+</script>
+</body>
+</html>
