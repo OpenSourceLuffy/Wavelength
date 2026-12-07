@@ -18,8 +18,22 @@ The first release - as **Wavelength**: any music, your own name and logo; **GTA 
 - Settings → Your radio: the radio's name and logo (an uploaded picture becomes the app's icon in every size), and
   GTA mode - the GTA games' themes, GTA VI / GTA V first with the older games under Classics, GTA wording, the GTA
   icon and name. Off, each collection gets its own shelf.
-- Station changes kept apart from the music folder (`/api/overrides`: a station's name, or hidden) - the base for the
-  library editor; a station's id stays the same however it's renamed, so favorites and schedules keep.
+- The library editor (Settings → Library): rename collections and stations, give them logos, set a collection's year,
+  a station's type (Full station, Shuffle, Talk, Podcast, In order, Looping broadcast - a new type gets a new timetable
+  within seconds) and genre, reorder a collection's stations, hide either. Kept apart from the music folder, which is
+  never touched; a station keeps its favorites and schedule however it's renamed.
+- More music: add more music folders, and make stations of your own from any folders (with their subfolders - an
+  Artist / Album / tracks tree works, songs named from the folders) and `.m3u` playlists, with optional folders of
+  station audio (idents, DJ talk, ads...). Only the music folder and `MEDIA_ROOTS` (`/media` in Docker) can be used.
+- Your own themes (Settings → More themes): pick four colours - background, surface, text, accent - with a live
+  preview; the rest of the palette is worked out from them. Export one as a small file to share; import others'.
+- Settings → Advanced: your own CSS and JavaScript, added to the page on every device (`/?safe=1` leaves them out),
+  and webhooks - JSON (Home Assistant, Node-RED, scripts) or Discord messages for a new song on a station someone's
+  listening to, a listener tuning in or out, and a problem reported, with a **Send a test** button.
+- Plugins (Settings → Plugins), like Stash's and Jellyfin's: Installed / Available / Sources. A plugin can have a
+  page part (JavaScript and CSS in the browser, with a `window.wavelength` API) and a server part (Python loaded at
+  start, with events, its own API routes and settings). The radio can restart itself from the page.
+  The official source is [Wavelength-plugins](https://github.com/OpenSourceLuffy/Wavelength-plugins).
 - An optional `ADMIN_PASSWORD`: with it, changing settings, favorites, jobs or the Last.fm key needs the password
   (once per device); listening stays open.
 - Docker image for Intel / AMD and ARM; runs as `PUID` / `PGID` (default 1000), time zone from `TZ`, health check at

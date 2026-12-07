@@ -6,7 +6,9 @@ COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # PUID / PGID: the user the radio runs as - its cache (and song side files, if switched on) belong to them.
 # TZ: the radio's time zone (schedules, night-time DJ lines, the log).
-ENV MUSIC=/music CACHE=/cache PORT=8781 PUID=1000 PGID=1000 TZ=UTC PYTHONDONTWRITEBYTECODE=1
+# MEDIA_ROOTS: where more music can come from (the editor's Music folders and hand-made stations) - mount folders
+# under /media, e.g. -v "/nas/More Music:/media/more"
+ENV MUSIC=/music MEDIA_ROOTS=/media CACHE=/cache PORT=8781 PUID=1000 PGID=1000 TZ=UTC PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8781
 # (answers as soon as the server is up - the first read of a big library takes minutes, but it's healthy meanwhile)
 HEALTHCHECK --interval=60s --timeout=10s --start-period=60s --retries=3 \

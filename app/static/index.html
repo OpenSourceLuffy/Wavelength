@@ -13,7 +13,9 @@
 <title>Radio</title>
 <script>/* (the theme from Settings, before anything is drawn - no flash of the wrong one) */
 try { const t = JSON.parse(localStorage.getItem("gta-theme-now") || '"system"'); if (t && t !== "system") document.documentElement.dataset.theme = t;
-  if (t === "station") { const v = JSON.parse(localStorage.getItem("gta-theme-vars") || "{}"); for (const k in v) document.documentElement.style.setProperty(k, v[k]); } } catch (e) {}
+  if (t === "station" || String(t).startsWith("custom:")) { const v = JSON.parse(localStorage.getItem("gta-theme-vars") || "{}"); for (const k in v) document.documentElement.style.setProperty(k, v[k]); } } catch (e) {}
+/* (your own CSS from Settings -> Advanced - left out with ?safe=1 on the address, to fix a page it broke) */
+if (!/[?&]safe=1/.test(location.search)) document.write('<link rel="stylesheet" href="/custom.css">');
 </script>
 <style>
 :root {
@@ -155,6 +157,64 @@ h2 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
 .pill.ghost { background: var(--bg-2); color: var(--ink); }
 .brand-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 10px; }
 .brand-row input { flex: 1 1 180px; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); }
+.lib-top { display: flex; justify-content: space-between; }
+#plug .lib-top { justify-content: flex-end; }
+.plug-h { margin: 4px 0 10px; font-size: 28px; }
+.plug-tabs { margin-bottom: 12px; }
+.plug-restart { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; margin: 0 0 12px;
+  border-radius: 12px; background: var(--bg-2); font-size: 15px; }
+.plug { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.plug-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.plug-top b { font-size: 17px; }
+.plug-meta { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+.plug-meta a, #plug code { color: var(--accent); }
+.plug p { margin: 6px 0; font-size: 15px; color: var(--ink-2); }
+.plug-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.plug-tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg-2); color: var(--ink-2); }
+.plug-tag.server { background: rgba(255, 159, 10, .18); color: var(--ink); }
+.plug-tag.bad { background: rgba(255, 69, 58, .2); color: var(--ink); }
+.plug-set { margin: 8px 0 0; padding: 8px 12px; border-radius: 12px; background: var(--bg-2); }
+.plug-set .lib-field input, .plug-set .lib-field select { background: var(--bg); }
+.plug-src { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font: 13px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.plug-src span { flex: 1; min-width: 0; }
+.wl-toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 999;
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 15px; max-width: calc(100% - 32px);
+  box-shadow: var(--shadow); transition: opacity .3s; }
+.my-themes { margin: 12px 0 4px; }
+.theme-ed, .my-themes { padding: 10px 0; text-align: left; }
+.theme-ed .lib-field { align-items: stretch; }
+.theme-ed .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 8px 0; }
+.theme-ed label { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.theme-ed input[type=color] { width: 44px; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: none; padding: 2px; }
+#codeBox textarea, #hooks input, #hooks select { font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); width: 100%; max-width: 100%; }
+#hooks input, #hooks select { font: inherit; font-size: 15px; }
+.hook { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.hook .url { font-family: ui-monospace, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.hook-ev { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; font-size: 15px; }
+.hook-ev label { display: inline-flex; align-items: center; gap: 6px; }
+.lib-top #libBack { margin-right: auto; }
+.lib-h { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); margin: 18px 0 6px; }
+.lib-path { overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.lib-list { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+.lib-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line);
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lib-st { flex-wrap: wrap; cursor: default; }
+.lib-open { display: flex; align-items: center; gap: 12px; flex: 1 1 220px; min-width: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.lib-item img, .lib-initial { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; flex: none; background: var(--bg-2); }
+.lib-initial { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; color: var(--ink-2); }
+.lib-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.lib-t b { font-weight: 600; overflow-wrap: anywhere; }
+.lib-t small { color: var(--ink-2); font-size: 13px; }
+.lib-go { color: var(--ink-3); font-size: 22px; }
+.lib-badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg-2); color: var(--ink-2); flex: none; }
+.lib-move { display: flex; gap: 6px; }
+.pill.small { font-size: 13px; padding: 6px 11px; }
+.pill:disabled { opacity: .4; }
+.lib-field { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; font-size: 17px; }
+.lib-field small { display: block; color: var(--ink-2); font-size: 13px; }
+.lib-field input, .lib-field select { font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); max-width: 420px; }
+.lib-logo { width: 72px; height: 72px; border-radius: 14px; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
+.lib-logo.wide { width: auto; max-width: 180px; height: 56px; object-fit: contain; box-shadow: none; }
 .brand-logo { width: 56px; height: 56px; border-radius: 13px; object-fit: cover; flex: none; box-shadow: 0 0 0 1px var(--line); }
 .np-report { margin: 28px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .np-report small { flex: 1 1 100%; opacity: .6; font-size: 12px; }
@@ -406,6 +466,8 @@ header { position: relative; }
 .tcard.match { background: linear-gradient(135deg, #ff5fc8, #e3c066 50%, #72cc72); color: #111; }
 .tcard.mstation { background: conic-gradient(from 200deg at 70% 40%, #f6c90e, #3fb8ff, #ff4f4f, #5fdc4c, #f6c90e); }
 .tcard.match .tn { color: #111; }
+.tcard.mine .big { position: relative; font-size: 15px; font-weight: 800; padding: 14px 10px 0; overflow-wrap: anywhere; }
+.tcard.mine .tn { padding-top: 6px; }
 .tcard.match .big { position: relative; font-size: 15px; font-weight: 800; padding: 14px 10px 0; }
 .tcard.match small { position: relative; display: block; font-size: 11.5px; font-weight: 600; padding: 2px 10px 0; opacity: .8; }
 /* (the Games tab) */
@@ -524,6 +586,7 @@ header { position: relative; }
       <button class="np-opt" id="npShuffle" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2.9 4.3 2.6l2.4 4.8c1.1 1.7 2.3 2.6 4.3 2.6H21M3 17h3.5c2 0 3.2-.9 4.3-2.6M13.2 9.6c1.1-1.7 2.3-2.6 4.3-2.6H21M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Shuffle</span></button>
       <button class="np-opt" id="npLyrics" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.6c-.5.4-1.2 0-1.2-.6V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/><path d="M9.2 8.2c-1 0-1.7.7-1.7 1.6 0 .9.6 1.5 1.4 1.5-.1.7-.5 1.2-1.2 1.5M14.2 8.2c-1 0-1.7.7-1.7 1.6 0 .9.6 1.5 1.4 1.5-.1.7-.5 1.2-1.2 1.5" stroke="#000" stroke-opacity=".55" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span>Lyrics</span></button>
     </div>
+    <div class="np-opts" id="plugBar" hidden></div>
     <h3 id="npStH"><button class="np-sec" id="npStB" aria-expanded="true"><span>About the Station</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3><div id="npSt"></div>
     <h3 id="npNextH"><button class="np-sec" id="npNextB" aria-expanded="true"><span id="npNextHT">Up Next</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3><ul class="list" id="npNext"></ul>
     <h3 id="npRecentH"><button class="np-sec" id="npRecentB" aria-expanded="true"><span>Recently Played</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3><ul class="list" id="npRecent"></ul>
@@ -579,8 +642,10 @@ header { position: relative; }
       <h3>Appearance</h3>
       <div class="set-row"><span>Theme</span><div class="seg small" id="themeSeg" role="tablist" aria-label="Theme">
         <button role="tab" data-theme-pick="system">System</button><button role="tab" data-theme-pick="light">Light</button><button role="tab" data-theme-pick="dark">Dark</button></div></div>
-      <details class="set-adv set-themes"><summary>Game themes <span class="set-cur" id="themeCur"></span></summary>
+      <details class="set-adv set-themes"><summary>More themes <span class="set-cur" id="themeCur"></span></summary>
         <div class="theme-grid" id="themeGrid"></div>
+        <div id="myThemes"></div>
+        <input type="file" id="themeFile" accept=".json,application/json" hidden>
       </details>
       <label class="set-row"><span>Endless scrolling<small>Rows of stations go round and round</small></span><input type="checkbox" class="switch" id="endlessT"></label>
     </section>
@@ -612,6 +677,29 @@ header { position: relative; }
       <p class="set-note">Stations keep playing while either runs. A file that can't be read when its turn comes is replaced by another from the same station.</p>
     </section>
     <section class="set-group">
+      <h3>Library</h3>
+      <div class="set-row set-action"><span>Stations &amp; collections<small>Rename them, give them logos, change a station's type or genre, reorder or hide them - your music folder isn't touched.</small></span><button class="pill" id="libOpen">Edit</button></div>
+    </section>
+    <section class="set-group">
+      <h3>Plugins</h3>
+      <div class="set-row set-action"><span>Plugins<small id="plugSum">Add features to the radio - installed from plugin sources, like Stash's or Jellyfin's.</small></span><button class="pill" id="plugOpen">Manage</button></div>
+    </section>
+    <section class="set-group">
+      <h3>Advanced</h3>
+      <details class="set-adv" id="codeBox"><summary>Custom CSS &amp; JavaScript</summary>
+        <p class="set-note">Added to the page on every device - to restyle anything, or add your own touches. If it ever breaks the page,
+          open it as <a href="/?safe=1">/?safe=1</a> to leave both out, and fix it here.</p>
+        <label class="lib-field"><span>CSS</span><textarea id="cssIn" rows="8" spellcheck="false" autocapitalize="off" placeholder=".shelf h2 { letter-spacing: .05em; }"></textarea></label>
+        <label class="lib-field"><span>JavaScript<small>Runs after the page has loaded</small></span><textarea id="jsIn" rows="8" spellcheck="false" autocapitalize="off" placeholder="console.log('hello from my radio');"></textarea></label>
+        <div class="brand-row"><button class="pill" id="codeSave">Save</button><span class="set-status" id="codeMsg" aria-live="polite"></span></div>
+      </details>
+      <details class="set-adv" id="hookBox"><summary>Webhooks</summary>
+        <p class="set-note">The radio tells other things what's happening - Home Assistant, Discord, your own scripts: a new song on a station
+          someone's listening to, someone tuning in or out, a problem reported. JSON for most things, or a Discord message.</p>
+        <div id="hooks"></div>
+      </details>
+    </section>
+    <section class="set-group">
       <h3>Problems</h3>
       <div class="set-row set-action"><span>Report a problem<small>Notes the time, this device, how it's connected and what the player was doing in the radio's log - tap it right when the sound stutters or stops, then just say when.</small></span><button class="pill" data-report>Report</button></div>
       <div class="report-msg set-note" aria-live="polite"></div>
@@ -631,6 +719,25 @@ header { position: relative; }
     <p class="set-note">Settings and favorites are saved on the radio - the same on every device.</p>
     <div class="set-row set-action" id="lockRow" hidden><span id="lockText">Settings are locked<small>The radio has a password: listening is open to everyone, changes - settings, favorites, scans - need it once on each device.</small></span><button class="pill" id="lockBtn">Unlock</button></div>
     <p class="set-note set-version" id="appVersion">Wavelength</p>
+  </div>
+</div>
+
+<div class="game sheet" id="plug" role="dialog" aria-modal="true" aria-label="Plugins">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="game-in">
+    <div class="pod-top lib-top"><button class="pill ghost" id="plugDone">Done</button></div>
+    <h2 class="plug-h">Plugins</h2>
+    <div class="seg plug-tabs" role="tablist" aria-label="Plugins"><button role="tab" data-ptab="installed" class="on">Installed</button><button role="tab" data-ptab="available">Available</button><button role="tab" data-ptab="sources">Sources</button></div>
+    <div id="plugRestart" class="plug-restart" hidden><span>Restart the radio to finish - server plugins start and stop with it. Anyone listening reconnects by themselves.</span><button class="pill" id="plugRestartBtn">Restart now</button></div>
+    <div id="plugBody"></div>
+  </div>
+</div>
+<div class="game sheet" id="lib" role="dialog" aria-modal="true" aria-label="Library editor">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="game-in">
+    <div class="pod-top lib-top"><button class="pill ghost" id="libBack" hidden>‹ Back</button><button class="pill ghost" id="libDone">Done</button></div>
+    <div id="libBody"></div>
+    <input type="file" id="libFile" accept="image/*" hidden>
   </div>
 </div>
 
@@ -658,6 +765,51 @@ let stations = [], clockSkew = 0, filter = "Stations", current = null, detail = 
 let prefs = Object.assign({ favorites: [], theme: "system", endless: true }, (() => { try { return JSON.parse(localStorage.getItem("gta-prefs")) || {}; } catch (e) { return {}; } })());
 const HEART_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3.1 4.5 6.8 4.5c2.1 0 3.6 1.1 5.2 3 1.6-1.9 3.1-3 5.2-3 3.7 0 5.9 3.8 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg>';
 const HEART_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 19.8s-6.6-4.1-8.4-8.2C2.3 8.7 4.1 5.6 7.1 5.6c1.8 0 3.1 1 4.9 3 1.8-2 3.1-3 4.9-3 3 0 4.8 3.1 3.5 6C18.6 15.7 12 19.8 12 19.8z"/></svg>';
+// ---- plugins' page API: window.wavelength (Settings -> Plugins). Events: ready, station, song, play, pause,
+// stations - each listener gets a plain object; a plugin that throws is logged, not allowed to stop the page.
+const wavelength = window.wavelength = (() => {
+  const subs = {}, mine = {}; let ready = false, last = { song: null, slug: null, on: null };
+  const api = {
+    version: () => appVersion,
+    on(ev, fn) { if (ev === "ready" && ready) { try { fn(); } catch (e) { console.error(e); } } else (subs[ev] = subs[ev] || []).push(fn); return () => api.off(ev, fn); },
+    off(ev, fn) { subs[ev] = (subs[ev] || []).filter((f) => f !== fn); },
+    emit(ev, data) { for (const fn of subs[ev] || []) { try { fn(data); } catch (e) { console.error(`[plugin] ${ev}:`, e); } } },
+    stations: () => stations.map((x) => ({ ...x })),
+    station: () => (current && current.type === "live" ? { ...(stations.find((x) => x.slug === current.slug) || { slug: current.slug }) } : null),
+    nowPlaying: () => (last.song ? { ...last.song } : null),
+    playing: () => !!(current && playing),
+    play: (slug) => playLive(slug),
+    stop: () => stop(),
+    toast(msg, ms = 3500) {
+      const t = document.createElement("div"); t.className = "wl-toast"; t.textContent = msg; t.setAttribute("role", "status");
+      document.body.appendChild(t); setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 400); }, ms);
+    },
+    addButton({ id, label, icon = "", onClick }) {   // (a button under Now Playing's controls)
+      const bar = $("plugBar"), b = document.createElement("button");
+      b.className = "np-opt"; if (id) b.id = id; b.innerHTML = `${icon}<span>${esc(label)}</span>`; b.onclick = onClick;
+      bar.appendChild(b); bar.hidden = false; return b;
+    },
+    plugin(id) {   // (in a plugin's script: wavelength.plugin(document.currentScript.dataset.plugin))
+      const p = mine[id] || { id, settings: {} };
+      return { id, name: p.name, version: p.version, settings: { ...p.settings },
+        api: (path, opts = {}) => ((opts.method || "GET").toUpperCase() === "GET" ? fetch : adminFetch)(`/api/plugin/${id}${path}`, opts) };
+    },
+    _installed(list) {
+      for (const p of list) mine[p.id] = p;
+      const go = () => { ready = true; api.emit("ready"); };
+      if (document.readyState === "complete") setTimeout(go); else window.addEventListener("load", go);
+    },
+    _paint(song) {   // (from paint(): what changed since last time)
+      const slug = current ? current.slug || (current.pod && current.pod.slug) : null, on = !!(current && playing);
+      if (slug !== last.slug) { last.slug = slug; api.emit("station", api.station() || { slug }); }
+      if (on !== last.on) { last.on = on; api.emit(on ? "play" : "pause", {}); }
+      if (song && (!last.song || song.title !== last.song.title || song.artist !== last.song.artist || song.station_id !== last.song.station_id)) {
+        last.song = song; api.emit("song", { ...song });
+      }
+    },
+  };
+  return api;
+})();
 const isFav = (slug) => prefs.favorites.includes(slug);
 const favStations = () => prefs.favorites.map((slug) => stations.find((s) => s.slug === slug)).filter(Boolean);
 // (the game themes, and which game each station's theme is for "Match the station")
@@ -706,11 +858,28 @@ function stationVars(c) {
     "--shadow": "0 6px 18px rgba(0,0,0,.5)",
   };
 }
+// ---- your own themes (Settings -> More themes): four colours each - background, surface, text, accent - and the rest
+// worked out from them, set on the page like "Match the Station" is
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const rgbaOf = (h, a) => `rgba(${hexRgb(h).join(",")},${a})`;
+function mixHex(a, b, w) { const x = hexRgb(a), y = hexRgb(b); return "#" + x.map((v, i) => Math.round(v * (1 - w) + y[i] * w).toString(16).padStart(2, "0")).join(""); }
+function lum(h) { return hexRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0); }
+function customVars(t) {
+  const dark = lum(t.bg) < 0.3;
+  return { "--bg": t.bg, "--bg-2": t.surface, "--card": t.surface, "--tile": t.surface, "--ink": t.ink,
+    "--ink-2": mixHex(t.ink, t.bg, 0.35), "--ink-3": mixHex(t.ink, t.bg, 0.6), "--line": rgbaOf(t.ink, 0.16), "--accent": t.accent,
+    "--on-accent": lum(t.accent) > 0.4 ? "#111111" : "#ffffff", "--bar": rgbaOf(t.surface, 0.85), "--logo-hi": t.surface, "--logo-lo": t.bg,
+    "--wash": `linear-gradient(180deg, ${rgbaOf(t.accent, dark ? 0.3 : 0.18)} 0%, ${rgbaOf(t.accent, 0)} 70%)`,
+    "--shadow": dark ? "0 6px 18px rgba(0,0,0,.5)" : "0 6px 18px rgba(0,0,0,.12)" };
+}
+const customTheme = (t) => (String(t).startsWith("custom:") ? (prefs.custom_themes || []).find((x) => "custom:" + x.id === t) : null);
+let themePreview = null;   // (the theme editor's colours while it's open)
 function applyTheme() {
-  const t = themeNow(), root = document.documentElement;
-  const vars = t === "station" ? stationVars(selected().colors) : null;
+  const t = themeNow(), root = document.documentElement, ct = themePreview || customTheme(t);
+  const vars = t === "station" && !themePreview ? stationVars(selected().colors) : ct ? customVars(ct) : null;
   STATION_VARS.forEach((k) => root.style.removeProperty(k));
   if (vars) for (const k in vars) root.style.setProperty(k, vars[k]);
+  root.style.colorScheme = ct ? (lum(ct.bg) < 0.3 ? "dark" : "light") : "";
   try { localStorage.setItem("gta-theme-vars", JSON.stringify(vars || {})); } catch (e) {}
   if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
@@ -890,6 +1059,8 @@ const layoutBar = () => `<div class="games-bar"><div class="seg small" role="tab
       ${[["list", "List"], ["grid", "Grid"]].map(([k, t]) => `<button role="tab" class="${tabLayout() === k ? "on" : ""}" data-layout="${k}">${t}</button>`).join("")}
     </div></div>`;
 // (Genres' Grid: a card per genre - its name, how many stations, and four of their logos; tap for the genre's page)
+// (the order set in the library editor, then A-Z)
+const byOrder = (a, b) => (a.order ?? 9999) - (b.order ?? 9999) || a.name.localeCompare(b.name);
 const genreStations = (g) => stations.filter((s) => (s.genre || "Other") === g).sort((a, b) => a.name.localeCompare(b.name));
 function genresHTML() {
   const on = current && current.type === "live" ? ((stations.find((s) => s.slug === current.slug) || {}).genre || "Other") : null;
@@ -946,7 +1117,7 @@ function renderShelves() {
   let lastGame = null;   // (a game's second row - GTA VI's podcasts - goes under the same heading, no logo again)
   const byGenre = filter === "Genres";
   for (const [game, label, test, gameName, kind] of (byGenre ? genreGroups() : groups())) {
-    const list = stations.filter(test).sort((a, b) => a.name.localeCompare(b.name));
+    const list = stations.filter(test).sort(byOrder);
     if (!list.length) continue;
     const sameGame = (gameName || game) === lastGame; lastGame = gameName || game;
     const key = game + "|" + label; lists[key] = list;
@@ -1084,7 +1255,7 @@ async function loadStations() {
     const d = await (await fetch("/api/stations", { cache: "no-store" })).json();
     clockSkew = d.server_time - Date.now() / 1000;
     gearBusy(d.job);
-    stations = d.stations; renderSeg();
+    stations = d.stations; renderSeg(); wavelength.emit("stations", {});
     if (d.version) onVersion(d.version);
     if (radioLocked !== !!d.locked) { radioLocked = !!d.locked; renderLock(); }
     if (d.brand) applyBrand(d.brand);
@@ -1170,7 +1341,7 @@ $("podList").addEventListener("click", (e) => {
   if (current && current.type === "pod" && current.slug === podcast.slug && current.i === i) { toggle(); return; }
   playEpisode(podcast, i);
 });
-const anySheet = () => ["np", "pod", "game", "settings"].some((id) => $(id).classList.contains("show"));
+const anySheet = () => ["np", "pod", "game", "settings", "lib", "plug"].some((id) => $(id).classList.contains("show"));
 const closePod = () => { $("pod").classList.remove("show"); document.body.style.overflow = anySheet() ? "hidden" : ""; };
 $("podDone").onclick = () => slideAway($("pod"), closePod);
 
@@ -1467,7 +1638,7 @@ function shelfOf(slug) {
     if (g.length >= 2 && g.some((s) => s.slug === slug)) return g;
   }
   for (const [, , test] of groups()) {
-    const list = stations.filter(test).filter((s) => s.kind !== "podcast").sort((a, b) => a.name.localeCompare(b.name));
+    const list = stations.filter(test).filter((s) => s.kind !== "podcast").sort(byOrder);
     if (list.some((s) => s.slug === slug)) return list;
   }
   return [];
@@ -1614,9 +1785,17 @@ function themeCards() {
       style="--t-bg:${bg};--t-ink:${ink};--t-acc:${acc};--t-wash:${wash}"><span class="tw"></span>${lg ? `<img src="${lg}" alt="">` : ""}
       <div class="tn"><span class="dot"></span>${esc(game.replace("GTA IV Episodes from Liberty City", "Episodes from LC").replace(/^GTA$/, "GTA (1997)"))}</div></button>`;
   }
+  for (const ct of prefs.custom_themes || []) {
+    const v = customVars(ct), id = "custom:" + ct.id;
+    html += `<button class="tcard mine${prefs.theme === id ? " on" : ""}" data-theme-pick="${id}" aria-label="${esc(ct.name)} theme"
+      style="--t-bg:${v["--bg"]};--t-ink:${v["--ink"]};--t-acc:${v["--accent"]};--t-wash:${v["--wash"]}"><span class="tw"></span>
+      <div class="big">${esc(ct.name)}</div><div class="tn"><span class="dot"></span>Yours</div></button>`;
+  }
   $("themeGrid").innerHTML = html;
+  renderMyThemes();
   // (closed by default: the theme in use shows next to its title)
-  const picked = prefs.theme === "match" ? "Match the Game" : prefs.theme === "station" ? "Match the Station" : (GAME_THEMES.find(([id]) => id === prefs.theme) || [])[1];
+  const picked = prefs.theme === "match" ? "Match the Game" : prefs.theme === "station" ? "Match the Station"
+    : customTheme(prefs.theme) ? customTheme(prefs.theme).name : (GAME_THEMES.find(([id]) => id === prefs.theme) || [])[1];
   $("themeCur").textContent = picked ? "· " + picked.replace("GTA IV Episodes from Liberty City", "Episodes from LC").replace(/^GTA$/, "GTA (1997)") : "";
 }
 let _probe = null;
@@ -1734,10 +1913,552 @@ $("logoFile").addEventListener("change", () => {
   rd.readAsDataURL(f);
 });
 $("logoReset").addEventListener("click", () => postLogo({ reset: true }));
+
+// ---- your own themes: made here (four colours, a live preview), exported as a small file, imported from one
+let themeEdit = null;   // ({id, name, bg, surface, ink, accent} while the editor is open; id "" = a new one)
+const THEME_COLS = [["bg", "Background"], ["surface", "Surface"], ["ink", "Text"], ["accent", "Accent"]];
+const newId = () => Math.random().toString(36).slice(2, 10);
+function renderMyThemes() {
+  const box = $("myThemes"); if (!box) return;
+  if (themeEdit) {
+    if (box.querySelector(".theme-ed")) return;   // (open: left alone while it's being edited)
+    const t = themeEdit;
+    box.innerHTML = `<div class="theme-ed">
+      <label class="lib-field"><span>Name</span><input id="thName" maxlength="40" value="${esc(t.name)}" autocomplete="off"></label>
+      <div class="cols">${THEME_COLS.map(([k, label]) => `<label><input type="color" data-col="${k}" value="${t[k]}">${label}</label>`).join("")}</div>
+      <p class="set-note">The page shows it as you go. The rest of the colours are worked out from these four.</p>
+      <div class="brand-row"><button class="pill" id="thSave">Save</button><button class="pill ghost" id="thCancel">Cancel</button>
+        ${t.id ? `<button class="pill ghost" id="thDel">Delete</button>` : ""}</div></div>`;
+    return;
+  }
+  const mine = prefs.custom_themes || [];
+  box.innerHTML = `<div class="my-themes">${mine.map((t) => `<div class="set-row set-action"><span>${esc(t.name)}</span>
+      <span class="brand-row"><button class="pill ghost" data-th-edit="${t.id}">Edit</button><button class="pill ghost" data-th-export="${t.id}">Export</button></span></div>`).join("")}
+    <div class="brand-row"><button class="pill" id="thNew">New theme</button><button class="pill ghost" id="thImport">Import</button></div>
+    <span class="set-status set-status-row" id="thMsg" aria-live="polite"></span></div>`;
+}
+function openThemeEditor(t) {
+  themeEdit = { ...t }; themePreview = themeEdit;
+  $("myThemes").innerHTML = ""; renderMyThemes(); applyTheme();
+}
+function closeThemeEditor() { themeEdit = null; themePreview = null; $("myThemes").innerHTML = ""; applyTheme(); themeCards(); }
+function exportTheme(t) {
+  const data = JSON.stringify({ wavelength_theme: 1, name: t.name, bg: t.bg, surface: t.surface, ink: t.ink, accent: t.accent }, null, 1);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  a.download = (t.name.replace(/[^\w -]+/g, "").trim() || "theme") + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const m = $("thMsg"), say = (copied) => { if (m) m.textContent = `✓ "${t.name}" saved as a file${copied ? " (and copied)" : ""}.`; };
+  say(false);
+  try { navigator.clipboard.writeText(data).then(() => say(true), () => {}); } catch (e) {}
+}
+function readTheme(text) {   // (an exported theme - checked; the colours must be #rrggbb)
+  const d = JSON.parse(text), hex = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+  if (!d || !THEME_COLS.every(([k]) => hex(d[k]))) throw new Error("not a theme");
+  return { id: newId(), name: String(d.name || "Imported theme").slice(0, 40), ...Object.fromEntries(THEME_COLS.map(([k]) => [k, d[k].toLowerCase()])) };
+}
+$("myThemes").addEventListener("input", (e) => {
+  if (!themeEdit) return;
+  if (e.target.dataset.col) { themeEdit[e.target.dataset.col] = e.target.value; applyTheme(); }
+  if (e.target.id === "thName") themeEdit.name = e.target.value;
+});
+$("myThemes").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const mine = prefs.custom_themes || [], find = (id) => mine.find((t) => t.id === id);
+  if (b.id === "thNew") {   // (starts from the colours on screen now)
+    const cs = getComputedStyle(document.documentElement), c = (v, d) => { const x = cs.getPropertyValue(v).trim(); return /^#[0-9a-f]{6}$/i.test(x) ? x.toLowerCase() : d; };
+    openThemeEditor({ id: "", name: "My theme", bg: c("--bg", "#101418"), surface: c("--card", "#1c232b"), ink: c("--ink", "#f2f4f7"), accent: c("--accent", "#4f8cff") });
+  } else if (b.dataset.thEdit) openThemeEditor(find(b.dataset.thEdit));
+  else if (b.dataset.thExport) exportTheme(find(b.dataset.thExport));
+  else if (b.id === "thImport") $("themeFile").click();
+  else if (b.id === "thCancel") closeThemeEditor();
+  else if (b.id === "thDel") {
+    if (!confirm(`Delete the "${themeEdit.name}" theme?`)) return;
+    const id = themeEdit.id; closeThemeEditor();
+    await setPrefs({ custom_themes: mine.filter((t) => t.id !== id) });
+  } else if (b.id === "thSave") {
+    const t = { ...themeEdit, name: themeEdit.name.trim() || "My theme", id: themeEdit.id || newId() };
+    const list = mine.some((x) => x.id === t.id) ? mine.map((x) => (x.id === t.id ? t : x)) : mine.concat(t);
+    if (list.length > 30) { alert("30 themes at most - delete one first."); return; }
+    closeThemeEditor();
+    await setPrefs({ custom_themes: list, theme: "custom:" + t.id });   // (and switched to it)
+  }
+});
+$("themeFile").addEventListener("change", () => {
+  const f = $("themeFile").files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    $("themeFile").value = "";
+    let t; try { t = readTheme(rd.result); } catch (e) { alert("That file isn't a Wavelength theme."); return; }
+    await setPrefs({ custom_themes: (prefs.custom_themes || []).concat(t).slice(0, 30), theme: "custom:" + t.id });
+    const m = $("thMsg"); if (m) m.textContent = `✓ "${t.name}" added.`;
+  };
+  rd.readAsText(f);
+});
+
+// ---- Settings -> Plugins: installed ones (on / off, settings, update, remove), what the sources offer, the sources
+let plugs = null, plugTab = "installed", plugAvail = null, plugOpenSet = null, plugMsg = "";
+const plugPost = async (act, body) => {
+  const r = await adminFetch(`/api/plugins/${act}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "the radio said no");
+  plugs = d; return d;
+};
+async function openPlugins() {
+  $("plug").scrollTop = 0; $("plug").classList.add("show"); document.body.style.overflow = "hidden";
+  plugTab = "installed"; plugOpenSet = null; plugAvail = null; plugMsg = "";
+  $("plugBody").innerHTML = `<p class="set-note">Loading…</p>`;
+  try { plugs = await (await fetch("/api/plugins", { cache: "no-store" })).json(); renderPlugins(); }
+  catch (e) { $("plugBody").innerHTML = `<p class="set-note">Couldn't reach the radio.</p>`; }
+}
+const closePlugins = () => { $("plug").classList.remove("show"); document.body.style.overflow = anySheet() ? "hidden" : ""; };
+function plugSettingsHTML(p) {
+  return `<div class="plug-set">${p.settings.map((x) => {
+    const v = p.values[x.key], help = x.help ? `<small>${esc(x.help)}</small>` : "";
+    if (x.type === "bool") return `<label class="set-row"><span>${esc(x.label)}${help}</span><input type="checkbox" class="switch" data-pk="${x.key}"${v ? " checked" : ""}></label>`;
+    if (x.type === "select") return `<label class="lib-field"><span>${esc(x.label)}${help}</span><select data-pk="${x.key}">${x.options.map((o) => `<option${o === String(v) ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+    const type = x.type === "number" ? "number" : x.type === "secret" ? "password" : "text";
+    const ph = x.type === "secret" && p.secrets_set.includes(x.key) ? "(set - leave blank to keep)" : "";
+    return `<label class="lib-field"><span>${esc(x.label)}${help}</span><input type="${type}" data-pk="${x.key}" value="${x.type === "secret" ? "" : esc(v ?? "")}" placeholder="${ph}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
+  }).join("")}<div class="brand-row"><button class="pill" data-pact="save">Save</button><span class="set-status" data-pmsg aria-live="polite"></span></div></div>`;
+}
+function renderPlugins(msg) {
+  if (msg !== undefined) plugMsg = msg;   // (kept while the list reloads)
+  msg = plugMsg;
+  document.querySelectorAll("[data-ptab]").forEach((b) => b.classList.toggle("on", b.dataset.ptab === plugTab));
+  $("plugRestart").hidden = !(plugs && plugs.restart);
+  const note = msg ? `<p class="set-status set-status-row" aria-live="polite">${esc(msg)}</p>` : "";
+  if (plugTab === "installed") {
+    const list = plugs.plugins;
+    $("plugBody").innerHTML = note + (list.length ? list.map((p) => `<div class="plug" data-pid="${p.id}">
+        <div class="plug-top"><div><b>${esc(p.name)}</b><div class="plug-meta">${esc(p.version)}${p.author ? " · " + esc(p.author) : ""}${p.url ? ` · <a href="${esc(p.url)}" target="_blank" rel="noopener">About</a>` : ""}</div></div>
+          ${p.broken ? "" : `<input type="checkbox" class="switch" data-pact="enable" aria-label="${esc(p.name)} on"${p.enabled ? " checked" : ""}>`}</div>
+        ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+        <div class="plug-tags">${p.page && (p.page.js.length || p.page.css.length) ? `<span class="plug-tag">Page</span>` : ""}${p.server ? `<span class="plug-tag server">Server</span>` : ""}
+          ${p.broken ? `<span class="plug-tag bad">Broken: ${esc(p.broken)}</span>` : ""}${p.error ? `<span class="plug-tag bad">Didn't start: ${esc(p.error)}</span>` : ""}
+          ${p.restart ? `<span class="plug-tag server">Restart needed</span>` : ""}</div>
+        <div class="brand-row">${p.settings && p.settings.length ? `<button class="pill ghost" data-pact="settings">${plugOpenSet === p.id ? "Close settings" : "Settings"}</button>` : ""}
+          <button class="pill ghost" data-pact="uninstall">Uninstall</button></div>
+        ${plugOpenSet === p.id ? plugSettingsHTML(p) : ""}</div>`).join("")
+      : `<p class="set-note">No plugins yet - see what's <a href="#" data-ptab="available">Available</a>.</p>`)
+      + `<p class="set-note">Page plugins change the page after it's reloaded. Plugins live in the cache's <code>plugins</code> folder - one can also be copied there by hand.</p>`;
+  } else if (plugTab === "available") {
+    if (!plugAvail) { $("plugBody").innerHTML = `<p class="set-note">Asking the sources…</p>`; loadAvail(); return; }
+    $("plugBody").innerHTML = note + plugAvail.map((src) => `<h3 class="plug-src-h">${esc(src.name)}</h3>
+      ${src.error ? `<p class="set-note">Couldn't read it: ${esc(src.error)}</p>` : ""}
+      ${src.plugins.map((p) => `<div class="plug" data-pid="${p.id}" data-src="${esc(src.url)}">
+        <div class="plug-top"><div><b>${esc(p.name)}</b><div class="plug-meta">${esc(p.version)}${p.author ? " · " + esc(p.author) : ""}${p.url ? ` · <a href="${esc(p.url)}" target="_blank" rel="noopener">About</a>` : ""}</div></div>
+          ${p.too_new ? `<span class="plug-tag bad">Needs Wavelength ${esc(p.min_wavelength)}</span>`
+            : p.update ? `<button class="pill" data-pact="install" data-server="${p.server ? 1 : ""}">Update</button>`
+            : p.installed ? `<span class="plug-tag">Installed</span>` : `<button class="pill" data-pact="install" data-server="${p.server ? 1 : ""}">Install</button>`}</div>
+        ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+        <div class="plug-tags">${p.page ? `<span class="plug-tag">Page</span>` : ""}${p.server ? `<span class="plug-tag server">Server - runs on the radio</span>` : ""}</div></div>`).join("")
+        || (src.error ? "" : `<p class="set-note">Nothing listed.</p>`)}`).join("")
+      + (plugAvail.length ? "" : `<p class="set-note">No sources - add one under Sources.</p>`)
+      + `<div class="brand-row"><button class="pill ghost" data-pact="refresh">Check again</button></div>`;
+  } else {
+    $("plugBody").innerHTML = note + `<p class="set-note">Each source is an address of an <code>index.json</code> listing plugins - the same idea as Stash's plugin sources or Jellyfin's repositories. Only add sources you trust: a server plugin runs on the radio with full access to it.</p>`
+      + plugs.sources.map((u, i) => `<div class="plug-src"><span>${esc(u)}</span><button class="pill ghost" data-pact="unsource" data-i="${i}">Remove</button></div>`).join("")
+      + `<label class="lib-field"><span>Add a source</span><input id="plugSrcIn" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…/index.json"></label>
+        <div class="brand-row"><button class="pill" data-pact="source">Add</button>${plugs.sources.includes(plugs.default_source) ? "" : `<button class="pill ghost" data-pact="defsource">Add the official one</button>`}</div>`;
+  }
+}
+async function loadAvail(refresh = false) {
+  try { plugAvail = (await (await fetch(`/api/plugins/available${refresh ? "?refresh=1" : ""}`, { cache: "no-store" })).json()).sources; }
+  catch (e) { plugAvail = []; }
+  if (plugTab === "available") renderPlugins();
+}
+$("plugOpen").onclick = () => { closeSettings(); openPlugins(); };
+$("plugDone").onclick = () => slideAway($("plug"), closePlugins);
+swipeToClose($("plug"), closePlugins);
+$("plug").addEventListener("click", async (e) => {
+  const tab = e.target.closest("[data-ptab]");
+  if (tab) { e.preventDefault(); plugTab = tab.dataset.ptab; renderPlugins(""); return; }
+  const b = e.target.closest("button[data-pact]"); if (!b) return;
+  const row = b.closest("[data-pid]"), pid = row && row.dataset.pid, act = b.dataset.pact;
+  const say = (m) => renderPlugins(m);
+  try {
+    if (act === "settings") { plugOpenSet = plugOpenSet === pid ? null : pid; renderPlugins(""); }
+    else if (act === "save") {
+      const values = {};
+      row.querySelectorAll("[data-pk]").forEach((x) => { values[x.dataset.pk] = x.type === "checkbox" ? x.checked : x.value; });
+      await plugPost("settings", { id: pid, values });
+      const p = plugs.plugins.find((x) => x.id === pid);
+      say(`✓ ${p.name}'s settings saved${p.server ? "" : " - reload the page to use them"}.`);
+    } else if (act === "uninstall") {
+      const p = plugs.plugins.find((x) => x.id === pid);
+      if (!confirm(`Uninstall ${p.name}?`)) return;
+      await plugPost("uninstall", { id: pid }); plugAvail = null; say(`✓ ${p.name} uninstalled.`);
+    } else if (act === "install") {
+      const name = row.querySelector("b").textContent;
+      if (b.dataset.server && !confirm(`${name} has a server part: it runs on the radio itself, with full access to it and your music. Only install it if you trust its author.\n\nInstall ${name}?`)) return;
+      b.disabled = true; b.textContent = "Installing…";
+      await plugPost("install", { source: row.dataset.src, id: pid }); plugAvail = null;
+      say(`✓ ${name} installed${b.dataset.server ? " - restart the radio to start it" : " - reload the page to use it"}.`);
+    } else if (act === "refresh") { plugAvail = null; $("plugBody").innerHTML = `<p class="set-note">Asking the sources…</p>`; loadAvail(true); }
+    else if (act === "source" || act === "defsource") {
+      const u = act === "defsource" ? plugs.default_source : $("plugSrcIn").value.trim(); if (!u) return;
+      await plugPost("sources", { sources: plugs.sources.concat(u) }); plugAvail = null; say("✓ Source added.");
+    } else if (act === "unsource") {
+      await plugPost("sources", { sources: plugs.sources.filter((_, i) => i !== +b.dataset.i) }); plugAvail = null; say("✓ Source removed.");
+    }
+  } catch (err) { say(`Didn't work: ${err.message}`); }
+});
+$("plug").addEventListener("change", async (e) => {
+  const t = e.target; if (t.dataset.pact !== "enable") return;
+  const pid = t.closest("[data-pid]").dataset.pid;
+  try {
+    await plugPost("enable", { id: pid, enabled: t.checked });
+    const p = plugs.plugins.find((x) => x.id === pid);
+    renderPlugins(`✓ ${p.name} ${t.checked ? "on" : "off"}${p.server ? "" : " - reload the page to see it"}.`);
+  } catch (err) { t.checked = !t.checked; renderPlugins(`Didn't work: ${err.message}`); }
+});
+$("plugRestartBtn").onclick = async () => {
+  $("plugRestartBtn").disabled = true; $("plugRestartBtn").textContent = "Restarting…";
+  try { await adminFetch("/api/restart", { method: "POST" }); } catch (e) {}
+  for (let i = 0; i < 60; i++) {   // (back up when it answers again - then the page reloads with the plugins as they are now)
+    await new Promise((r) => setTimeout(r, 1500));
+    try { const r = await fetch("/api/health", { cache: "no-store" }); if (r.ok) { location.reload(); return; } } catch (e) {}
+  }
+  $("plugRestartBtn").disabled = false; $("plugRestartBtn").textContent = "Restart now";
+};
+
+// ---- Advanced: your own CSS and JavaScript (the radio serves them as /custom.css and /custom.js)
+$("codeBox").addEventListener("toggle", async () => {
+  if (!$("codeBox").open) return;
+  $("codeMsg").textContent = "";
+  try {
+    const r = await adminFetch("/api/custom");
+    if (!r.ok) { $("codeMsg").textContent = "Needs the radio's password."; return; }
+    const d = await r.json(); $("cssIn").value = d.css || ""; $("jsIn").value = d.js || "";
+  } catch (e) { $("codeMsg").textContent = "Couldn't reach the radio."; }
+});
+$("codeSave").addEventListener("click", async () => {
+  $("codeMsg").textContent = "Saving…";
+  try {
+    const r = await adminFetch("/api/custom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ css: $("cssIn").value, js: $("jsIn").value }) });
+    const d = await r.json().catch(() => ({}));
+    $("codeMsg").textContent = r.ok ? "✓ Saved - reload the page to see it." : d.error || "Couldn't save it.";
+  } catch (e) { $("codeMsg").textContent = "Couldn't reach the radio."; }
+});
+
+// ---- Advanced: webhooks - each an address, JSON or Discord, and which events it gets
+let hooks = [], hookDraft = null;
+const HOOK_EV = [["song", "New song"], ["listener", "Listener in / out"], ["report", "Problem reported"]];
+function renderHooks(msg = "") {
+  const row = (h) => `<div class="hook" data-hook="${h.id}">
+      <div class="url">${esc(h.url)}</div>
+      <div class="set-note">${h.format === "discord" ? "Discord" : "JSON"} · ${h.events.map((e) => (HOOK_EV.find(([k]) => k === e) || [, e])[1]).join(", ") || "no events"}${h.enabled ? "" : " · off"}</div>
+      <div class="brand-row"><button class="pill ghost" data-hk="test">Send a test</button><button class="pill ghost" data-hk="toggle">${h.enabled ? "Turn off" : "Turn on"}</button>
+        <button class="pill ghost" data-hk="remove">Remove</button></div></div>`;
+  const draft = hookDraft ? `<div class="hook">
+      <label class="lib-field"><span>Address</span><input id="hkUrl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(hookDraft.url)}"></label>
+      <label class="lib-field"><span>Format<small>JSON for Home Assistant, Node-RED and your own scripts; Discord for a channel's webhook address</small></span>
+        <select id="hkFmt"><option value="json">JSON</option><option value="discord"${hookDraft.format === "discord" ? " selected" : ""}>Discord message</option></select></label>
+      <div class="hook-ev">${HOOK_EV.map(([k, label]) => `<label><input type="checkbox" data-ev="${k}"${hookDraft.events.includes(k) ? " checked" : ""}>${label}</label>`).join("")}</div>
+      <div class="brand-row"><button class="pill" id="hkAdd">Add</button><button class="pill ghost" id="hkCancel">Cancel</button></div></div>`
+    : `<div class="brand-row"><button class="pill" id="hkNew">Add a webhook</button></div>`;
+  $("hooks").innerHTML = hooks.map(row).join("") + draft + `<span class="set-status set-status-row" id="hkMsg" aria-live="polite">${esc(msg)}</span>`;
+}
+async function saveHooks(list, msg) {
+  try {
+    const r = await adminFetch("/api/webhooks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hooks: list }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { renderHooks(d.error || "Couldn't save it."); return false; }
+    hooks = d.hooks; hookDraft = null; renderHooks(msg); return true;
+  } catch (e) { renderHooks("Couldn't reach the radio."); return false; }
+}
+$("hookBox").addEventListener("toggle", async () => {
+  if (!$("hookBox").open) return;
+  hookDraft = null; $("hooks").innerHTML = "";
+  try {
+    const r = await adminFetch("/api/webhooks");
+    if (!r.ok) { $("hooks").innerHTML = `<p class="set-note">Needs the radio's password.</p>`; return; }
+    hooks = (await r.json()).hooks || []; renderHooks();
+  } catch (e) { $("hooks").innerHTML = `<p class="set-note">Couldn't reach the radio.</p>`; }
+});
+$("hooks").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "hkNew") { hookDraft = { url: "", format: "json", events: ["song", "listener", "report"] }; renderHooks(); $("hkUrl").focus(); return; }
+  if (b.id === "hkCancel") { hookDraft = null; renderHooks(); return; }
+  if (b.id === "hkAdd") {
+    const h = { id: newId(), url: $("hkUrl").value.trim(), format: $("hkFmt").value, enabled: true,
+      events: [...document.querySelectorAll("#hooks [data-ev]:checked")].map((x) => x.dataset.ev) };
+    if (!/^https?:\/\/\S+/.test(h.url)) { $("hkMsg").textContent = "Type the address it should send to (http:// or https://)."; return; }
+    if (/discord(app)?\.com\/api\/webhooks/.test(h.url)) h.format = "discord";
+    hookDraft = { ...h };   // (kept open if the radio says no)
+    saveHooks(hooks.concat(h), "✓ Added - try Send a test.");
+    return;
+  }
+  const id = b.closest("[data-hook]")?.dataset.hook, h = hooks.find((x) => x.id === id); if (!h) return;
+  if (b.dataset.hk === "remove") { if (confirm("Remove this webhook?")) saveHooks(hooks.filter((x) => x !== h), "✓ Removed."); }
+  else if (b.dataset.hk === "toggle") saveHooks(hooks.map((x) => (x === h ? { ...x, enabled: !x.enabled } : x)), h.enabled ? "✓ Turned off." : "✓ Turned on.");
+  else if (b.dataset.hk === "test") {
+    $("hkMsg").textContent = "Sending…";
+    try {
+      const r = await adminFetch("/api/webhooks/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+      const d = await r.json().catch(() => ({}));
+      $("hkMsg").textContent = d.ok ? `✓ Sent (${d.detail}).` : `Didn't work: ${d.detail || d.error || "no answer"}`;
+    } catch (e) { $("hkMsg").textContent = "Couldn't reach the radio."; }
+  }
+});
 $("gtaT").addEventListener("change", async (e) => {
   await setPrefs({ preset: e.target.checked ? "gta" : "none" });
   try { const d = await (await fetch("/api/stations")).json(); applyBrand(d.brand); } catch (err) {}
 });
+// ---- the library editor (Settings -> Library): rename collections and stations, their logos, a station's type and
+// genre, the order of a collection's stations, hide either. Saved on the radio as changes on top of the music folder
+// (cache/overrides.json) - the folders are never touched; Reset takes a change back.
+let lib = null, libAt = { screen: "cols" };
+const KIND_HELP = { gta: "songs with the station's own audio between them - idents, DJs, ads", shuffle: "its songs, shuffled",
+  talk: "shows in order, with talk clips between them", podcast: "not live - episodes you play from the start",
+  sequence: "its files in order, round and round", loop: "one long recording, round and round" };
+async function loadLib() { lib = await (await fetch("/api/library", { cache: "no-store" })).json(); }
+function openLib() {
+  libAt = { screen: "cols" };
+  $("lib").scrollTop = 0; $("lib").classList.add("show"); document.body.style.overflow = "hidden";
+  $("libBody").innerHTML = `<p class="set-note">Loading…</p>`;
+  loadLib().then(() => { renderLib(); if ((lib.pending || []).length) libPoll(); }).catch(() => { $("libBody").innerHTML = `<p class="set-note">Couldn't reach the radio.</p>`; });
+}
+const closeLib = () => { $("lib").classList.remove("show"); document.body.style.overflow = anySheet() ? "hidden" : ""; };
+const libStations = (col) => lib.stations.filter((x) => x.collection === col)
+  .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || a.name.localeCompare(b.name));
+const badge = (on, text) => (on ? ` <span class="lib-badge">${text}</span>` : "");
+const libThumb = (src, name) => (src ? `<img src="${src}" alt="" loading="lazy">` : `<span class="lib-initial">${esc((name || "?")[0])}</span>`);
+function renderLib() {
+  const at = libAt, body = $("libBody");
+  $("libBack").hidden = at.screen === "cols";
+  if (at.screen === "draft") return draftScreen();
+  if (at.screen === "pick") return pickScreen();
+  if (at.screen === "cols") {
+    body.innerHTML = `<h2 class="set-title">Library</h2>
+      <p class="set-note">Rename, give logos, reorder or hide your collections and stations. Changes are kept on the radio, apart from your music
+        folder - the files are never touched, and each change can be reset.</p>
+      <div class="brand-row"><button class="pill" id="libNew">New station</button></div>
+      ${(lib.pending || []).length ? `<section class="set-group"><h3>Being added</h3><p class="set-note">${lib.pending.map((x) => esc(x.name)).join(", ")} - the library is read for ${lib.pending.length === 1 ? "it" : "them"} now (a minute or two); ${lib.pending.length === 1 ? "it shows" : "they show"} up here when done.</p></section>` : ""}
+      <section class="set-group"><h3>Music folders</h3>
+        <p class="set-note">Each is read the same way: a folder per collection, with a folder per station inside.</p>
+        <div class="lib-list">${lib.folders.map((f) => `<div class="lib-item"><span class="lib-t"><b>${esc(f.path)}</b><small>${f.main ? "The main music folder" : f.ok ? "Added" : "Can't be read right now"}</small></span>
+          ${f.main ? "" : `<button class="pill ghost small" data-unfolder="${esc(f.path)}">Remove</button>`}</div>`).join("")}</div>
+        <div class="brand-row"><button class="pill ghost" id="libAddFolder">Add a music folder</button></div>
+        <p class="set-note">Folders the radio can use: ${lib.roots.map(esc).join(", ")}${lib.roots.length < 2 ? " - for others, mount them under /media (Docker) or list them in MEDIA_ROOTS" : ""}.</p></section>
+      <h3 class="lib-h">Collections</h3>
+      <div class="lib-list">${lib.collections.map((c) => `<button class="lib-item" data-col="${esc(c.key)}">${libThumb(c.logo, c.name)}
+        <span class="lib-t"><b>${esc(c.name)}</b><small>${c.stations} station${c.stations === 1 ? "" : "s"}${c.year ? " · " + c.year : ""}${c.name !== c.folder ? " · folder: " + esc(c.folder) : ""}</small></span>
+        ${badge(c.hidden, "Hidden")}<span class="lib-go" aria-hidden="true">›</span></button>`).join("")}</div>`;
+    return;
+  }
+  if (at.screen === "col") {
+    const c = lib.collections.find((x) => x.key === at.col); if (!c) { libAt = { screen: "cols" }; return renderLib(); }
+    const list = libStations(c.key);
+    body.innerHTML = `<h2 class="set-title">${esc(c.name)}</h2>
+      <section class="set-group">
+        <label class="lib-field"><span>Name</span><input id="libName" maxlength="80" value="${esc(c.name !== c.folder ? c.name : "")}" placeholder="${esc(c.folder)}"></label>
+        <label class="lib-field"><span>Year<small>Sorts the collections, newest first</small></span><input id="libYear" type="number" inputmode="numeric" min="1" max="9999" value="${c.chosen_year || ""}" placeholder="${c.folder_year || ""}"></label>
+        <label class="set-row"><span>Hide this collection<small>Its stations leave the page and playlist; links to them keep working</small></span><input type="checkbox" class="switch" id="libHide"${c.hidden ? " checked" : ""}></label>
+        <div class="brand-row"><button class="pill" id="libSave">Save</button><span class="set-status" id="libMsg" aria-live="polite"></span></div>
+      </section>
+      <section class="set-group"><h3>Logo</h3>
+        <div class="brand-row">${c.logo ? `<img class="lib-logo wide" src="${c.logo}" alt="">` : `<span class="set-note">No logo</span>`}
+          <button class="pill" data-art-up>Upload a logo</button>${c.custom_art ? `<button class="pill ghost" data-art-reset>Use the folder's</button>` : ""}</div>
+        <div class="set-status" id="libArtMsg" aria-live="polite"></div></section>
+      <section class="set-group"><h3>Stations</h3><p class="set-note">In this order on the page. Tap one to change it.</p>
+        <div class="lib-list">${list.map((x, i) => `<div class="lib-item lib-st"><button class="lib-open" data-st="${x.id}">${libThumb(x.art, x.name)}
+          <span class="lib-t"><b>${esc(x.name)}</b><small>${esc(lib.kinds[x.kind] || x.kind)}${x.chosen_kind ? " (chosen)" : ""}</small></span>${badge(x.hidden, "Hidden")}</button>
+          <span class="lib-move"><button class="pill ghost small" data-move="-1" data-i="${i}"${i ? "" : " disabled"}>Move up</button>
+          <button class="pill ghost small" data-move="1" data-i="${i}"${i < list.length - 1 ? "" : " disabled"}>Move down</button></span></div>`).join("")}</div>
+        ${list.some((x) => x.order != null) ? `<div class="brand-row"><button class="pill ghost" id="libOrderReset">Back to A-Z order</button></div>` : ""}</section>`;
+    return;
+  }
+  const x = lib.stations.find((y) => y.id === at.st); if (!x) { libAt = { screen: "cols" }; return renderLib(); }
+  const opts = [["", `Automatic - ${lib.kinds[x.auto_kind] || x.auto_kind}`]].concat(Object.entries(lib.kinds));
+  body.innerHTML = `<h2 class="set-title">${esc(x.name)}</h2>
+    <section class="set-group">
+      <label class="lib-field"><span>Name</span><input id="libName" maxlength="80" value="${esc(x.name !== x.folder ? x.name : "")}" placeholder="${esc(x.folder)}"></label>
+      <label class="lib-field"><span>Type<small id="libKindHelp">${esc(KIND_HELP[x.chosen_kind || x.auto_kind] || "")}</small></span>
+        <select id="libKind">${opts.map(([k, l]) => `<option value="${k}"${k === x.chosen_kind ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <label class="lib-field"><span>Genre<small>For the Genres tab</small></span><input id="libGenre" maxlength="40" value="${esc(x.chosen_genre)}" placeholder="${esc(x.genre || "Other")}"></label>
+      <label class="set-row"><span>Hide this station<small>It leaves the page and playlist; a link to it keeps working</small></span><input type="checkbox" class="switch" id="libHide"${x.hidden ? " checked" : ""}></label>
+      <div class="brand-row"><button class="pill" id="libSave">Save</button><span class="set-status" id="libMsg" aria-live="polite"></span></div>
+      <p class="set-note">A new type gives the station a new timetable - worked out in the background in a moment, while it keeps playing.</p>
+    </section>
+    <section class="set-group"><h3>Logo</h3>
+      <div class="brand-row"><img class="lib-logo" src="${x.art}" alt="">
+        <button class="pill" data-art-up>Upload a logo</button>${x.custom_art ? `<button class="pill ghost" data-art-reset>Use the original</button>` : ""}</div>
+      <div class="set-status" id="libArtMsg" aria-live="polite"></div></section>
+    ${x.custom ? `<section class="set-group"><h3>Music &amp; station audio</h3>
+      <div class="lib-list">${x.custom.sources.map((src) => `<div class="lib-item"><span class="lib-t"><b>${esc(src.path)}</b><small>${src.playlist ? `Playlist · ${src.found[0]} of ${src.found[1]} entries here` : "Folder, with its subfolders"}</small></span></div>`).join("")}
+        ${Object.entries(x.custom.extras).map(([k, f]) => `<div class="lib-item"><span class="lib-t"><b>${esc(k)}</b><small>${esc(f)}</small></span></div>`).join("")}</div>
+      <div class="brand-row"><button class="pill ghost" id="libEditSrc">Change</button><button class="pill ghost" id="libDelete">Delete this station</button></div></section>`
+      : `<p class="set-note">Folder: ${esc(lib.collections.find((c) => c.key === x.collection)?.folder || x.collection)} / ${esc(x.folder)} · ${x.songs} file${x.songs === 1 ? "" : "s"}</p>`}`;
+}
+// ---- a hand-made station: music from any folders (with their subfolders) and playlists, station audio from folders
+let libDraft = null;
+function draftScreen() {
+  const d = libDraft, body = $("libBody");
+  const cols = [...new Set(lib.collections.map((c) => c.name))];
+  body.innerHTML = `<h2 class="set-title">${d.id ? "Change " + esc(d.name) : "New station"}</h2>
+    <section class="set-group">
+      <label class="lib-field"><span>Name</span><input id="dName" maxlength="80" value="${esc(d.name)}" placeholder="e.g. Late Night Jazz"></label>
+      <label class="lib-field"><span>Collection<small>Pick one or type a new one</small></span><input id="dCol" list="dCols" maxlength="80" value="${esc(d.collection)}" placeholder="My stations">
+        <datalist id="dCols">${cols.map((c) => `<option value="${esc(c)}">`).join("")}</datalist></label></section>
+    <section class="set-group"><h3>Music</h3><p class="set-note">Folders (subfolders included - an Artist / Album / tracks tree works) and .m3u playlists, all shuffled together.</p>
+      <div class="lib-list">${d.sources.map((p, i) => `<div class="lib-item"><span class="lib-t"><b>${esc(p)}</b><small>${/\.m3u8?$/i.test(p) ? "Playlist" : "Folder"}</small></span><button class="pill ghost small" data-unsrc="${i}">Remove</button></div>`).join("") || `<p class="set-note">None yet.</p>`}</div>
+      <div class="brand-row"><button class="pill ghost" id="dAddSrc">Add a folder or playlist</button></div></section>
+    <section class="set-group"><h3>Station audio (optional)</h3><p class="set-note">A folder of clips for each - played between songs, like a real station.</p>
+      <div class="lib-list">${lib.extra_kinds.map((k) => `<div class="lib-item"><span class="lib-t"><b>${esc(k)}</b><small>${d.extras[k] ? esc(d.extras[k]) : "None"}</small></span>
+        <button class="pill ghost small" data-extra="${esc(k)}">Choose</button>${d.extras[k] ? `<button class="pill ghost small" data-unextra="${esc(k)}">Clear</button>` : ""}</div>`).join("")}</div></section>
+    <div class="brand-row"><button class="pill" id="dSave">${d.id ? "Save" : "Add the station"}</button><span class="set-status" id="dMsg" aria-live="polite"></span></div>
+    <p class="set-note">Then the library is read again (a minute or two) - the station plays as soon as that's done.</p>`;
+}
+const keepDraft = () => { if (libDraft && $("dName")) { libDraft.name = $("dName").value; libDraft.collection = $("dCol").value; } };
+// ---- the folder picker: only inside the music folder / the media roots
+async function pickScreen() {
+  const at = libAt, body = $("libBody");
+  body.innerHTML = `<p class="set-note">Loading…</p>`;
+  let d;
+  try {
+    const r = await adminFetch(`/api/browse?path=${encodeURIComponent(at.path || "")}`);
+    d = await r.json(); if (!r.ok) throw new Error(d.error || "can't open it");
+  } catch (e) { body.innerHTML = `<p class="set-note">Couldn't open that folder - ${esc(e.message)}.</p>`; return; }
+  const wantList = at.purpose === "source";
+  body.innerHTML = `<h2 class="set-title">${at.purpose === "folder" ? "Add a music folder" : at.purpose === "source" ? "Add music" : "Folder for " + esc(at.kind)}</h2>
+    <p class="set-note lib-path">${d.path ? esc(d.path) : "Choose where to start"}</p>
+    <div class="brand-row">${d.parent !== null ? `<button class="pill ghost small" data-up="${esc(d.parent)}">‹ Up</button>` : ""}
+      ${d.path ? `<button class="pill small" id="pickUse">Use this folder${d.mp3s ? ` (${d.mp3s} MP3s here)` : ""}</button>` : ""}</div>
+    <div class="lib-list">${d.dirs.map((x) => `<button class="lib-item" data-open="${esc(x.path)}"><span class="lib-initial">▸</span><span class="lib-t"><b>${esc(x.name)}</b></span><span class="lib-go" aria-hidden="true">›</span></button>`).join("")}
+      ${wantList ? d.playlists.map((x) => `<button class="lib-item" data-playlist="${esc(x.path)}"><span class="lib-initial">♫</span><span class="lib-t"><b>${esc(x.name)}</b><small>Playlist - tap to use it</small></span></button>`).join("") : ""}
+      ${!d.dirs.length && !(wantList && d.playlists.length) ? `<p class="set-note">No folders in here.</p>` : ""}</div>`;
+}
+async function pickDone(path) {
+  const at = libAt;
+  if (at.purpose === "folder") {
+    try {
+      const r = await adminFetch("/api/library/config", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folders: lib.folders.filter((f) => !f.main).map((f) => f.path).concat(path) }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || "couldn't add it");
+      await loadLib(); libAt = { screen: "cols" }; renderLib(); $("libBody").insertAdjacentHTML("afterbegin", `<p class="set-status">✓ Added - the library is being read again for it.</p>`);
+    } catch (e) { alert("Not added - " + e.message + "."); }
+    return;
+  }
+  if (at.purpose === "source") { if (!libDraft.sources.includes(path)) libDraft.sources.push(path); }
+  else libDraft.extras[at.kind] = path;
+  libAt = { screen: "draft" }; renderLib();
+}
+async function draftSave() {
+  keepDraft();
+  $("dMsg").textContent = "Saving…";
+  try {
+    const r = await adminFetch("/api/library/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ station: libDraft }) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || "couldn't save it");
+    await loadLib(); libAt = { screen: "cols" }; libDraft = null; renderLib(); libPoll();
+  } catch (e) { $("dMsg").textContent = "Not saved - " + e.message + "."; }
+}
+function libPoll() {   // (while stations are being added: look again, and redraw the list when they're in)
+  clearTimeout(libPoll.t);
+  if (!$("lib").classList.contains("show")) return;
+  libPoll.t = setTimeout(async () => {
+    const was = (lib.pending || []).length;
+    try { await loadLib(); } catch (e) {}
+    if (libAt.screen === "cols" && (lib.pending || []).length !== was) { renderLib(); loadStations(); }
+    if ((lib.pending || []).length) libPoll();
+  }, 5000);
+}
+async function libSend(changes) {
+  const r = await adminFetch("/api/overrides", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) });
+  if (!r.ok) throw new Error(r.status === 401 ? "needs the password" : "couldn't save");
+  await loadLib(); loadStations();
+}
+async function libSave() {
+  const msg = $("libMsg"); msg.textContent = "Saving…";
+  try {
+    if (libAt.screen === "col") {
+      const y = $("libYear").value.trim();
+      await libSend({ collections: { [libAt.col]: { name: $("libName").value, year: y ? +y : null, hidden: $("libHide").checked } } });
+    } else {
+      await libSend({ stations: { [libAt.st]: { name: $("libName").value, kind: $("libKind").value, genre: $("libGenre").value, hidden: $("libHide").checked } } });
+    }
+    renderLib(); $("libMsg").textContent = "✓ Saved.";
+  } catch (e) { msg.textContent = "Not saved - " + e.message + "."; }
+}
+async function libMove(i, dir) {
+  const list = libStations(libAt.col), j = i + dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  try { await libSend({ stations: Object.fromEntries(list.map((x, k) => [x.id, { order: k * 10 }])) }); renderLib(); }
+  catch (e) { alert("Not saved - " + e.message + "."); }
+}
+function libArt(reset) {
+  const kind = libAt.screen === "col" ? "collection" : "station", key = libAt.screen === "col" ? libAt.col : libAt.st;
+  const send = async (body) => {
+    $("libArtMsg").textContent = reset ? "Going back…" : "Saving the logo…";
+    try {
+      const r = await adminFetch(`/api/art/${kind}`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign(kind === "station" ? { id: key } : { collection: key }, body)) });
+      const d = await r.json();
+      if (!r.ok) { $("libArtMsg").textContent = d.error || "Couldn't save the logo."; return; }
+      await loadLib(); loadStations(); renderLib(); $("libArtMsg").textContent = reset ? "✓ Back to the original." : "✓ Logo saved.";
+    } catch (e) { $("libArtMsg").textContent = "Couldn't reach the radio."; }
+  };
+  if (reset) return send({ reset: true });
+  const inp = $("libFile");
+  inp.onchange = () => {
+    const f = inp.files[0]; inp.value = ""; if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { $("libArtMsg").textContent = "That picture is too big (8 MB at most)."; return; }
+    const rd = new FileReader(); rd.onload = () => send({ image: rd.result }); rd.readAsDataURL(f);
+  };
+  inp.click();
+}
+$("libBody").addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.col) { libAt = { screen: "col", col: t.dataset.col }; $("lib").scrollTop = 0; renderLib(); }
+  else if (t.dataset.st) { libAt = { screen: "st", col: libAt.col, st: t.dataset.st }; $("lib").scrollTop = 0; renderLib(); }
+  else if (t.dataset.move) libMove(+t.dataset.i, +t.dataset.move);
+  else if (t.id === "libSave") libSave();
+  else if (t.id === "libOrderReset") libSend({ stations: Object.fromEntries(libStations(libAt.col).map((x) => [x.id, { order: null }])) }).then(renderLib);
+  else if (t.id === "libNew") { libDraft = { name: "", collection: "", sources: [], extras: {} }; libAt = { screen: "draft" }; renderLib(); }
+  else if (t.id === "libAddFolder") { libAt = { screen: "pick", purpose: "folder", path: "", back: { screen: "cols" } }; renderLib(); }
+  else if (t.dataset.unfolder) {
+    if (!confirm(`Stop reading ${t.dataset.unfolder}? Its stations leave the radio (the folder isn't touched).`)) return;
+    adminFetch("/api/library/config", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folders: lib.folders.filter((f) => !f.main && f.path !== t.dataset.unfolder).map((f) => f.path) }) })
+      .then(() => loadLib()).then(renderLib);
+  }
+  else if (t.id === "dAddSrc") { keepDraft(); libAt = { screen: "pick", purpose: "source", path: "", back: { screen: "draft" } }; renderLib(); }
+  else if (t.dataset.unsrc) { keepDraft(); libDraft.sources.splice(+t.dataset.unsrc, 1); renderLib(); }
+  else if (t.dataset.extra) { keepDraft(); libAt = { screen: "pick", purpose: "extra", kind: t.dataset.extra, path: "", back: { screen: "draft" } }; renderLib(); }
+  else if (t.dataset.unextra) { keepDraft(); delete libDraft.extras[t.dataset.unextra]; renderLib(); }
+  else if (t.id === "dSave") draftSave();
+  else if (t.dataset.open) { libAt.path = t.dataset.open; $("lib").scrollTop = 0; renderLib(); }
+  else if (t.dataset.up !== undefined) { libAt.path = t.dataset.up; $("lib").scrollTop = 0; renderLib(); }
+  else if (t.id === "pickUse") pickDone(libAt.path);
+  else if (t.dataset.playlist) pickDone(t.dataset.playlist);
+  else if (t.id === "libEditSrc") {
+    const x = lib.stations.find((y) => y.id === libAt.st);
+    libDraft = { id: x.id, name: x.folder, collection: x.custom.collection || "", year: x.custom.year, sources: x.custom.sources.map((s) => s.path), extras: { ...x.custom.extras } };
+    libAt = { screen: "draft", back: { screen: "st", col: libAt.col, st: x.id } }; renderLib();
+  }
+  else if (t.id === "libDelete") {
+    const x = lib.stations.find((y) => y.id === libAt.st);
+    if (!confirm(`Delete ${x.name}? Its music isn't touched - only the station goes.`)) return;
+    adminFetch("/api/library/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete_station: x.id }) })
+      .then(() => { libAt = { screen: "cols" }; return loadLib(); }).then(() => { renderLib(); libPoll(); });
+  }
+  else if (t.hasAttribute("data-art-up")) libArt(false);
+  else if (t.hasAttribute("data-art-reset")) libArt(true);
+});
+$("libBody").addEventListener("change", (e) => {
+  if (e.target.id === "libKind") { const x = lib.stations.find((y) => y.id === libAt.st); $("libKindHelp").textContent = KIND_HELP[e.target.value || x.auto_kind] || ""; }
+});
+$("libBack").onclick = () => {
+  libAt = libAt.back ? libAt.back : libAt.screen === "st" && libAt.col ? { screen: "col", col: libAt.col } : { screen: "cols" };
+  $("lib").scrollTop = 0; renderLib();
+};
+$("libDone").onclick = () => slideAway($("lib"), closeLib);
+swipeToClose($("lib"), closeLib);
+$("libOpen").onclick = () => { closeSettings(); openLib(); };
+
 $("lockBtn").addEventListener("click", async () => {
   if (adminPw()) { try { localStorage.removeItem(ADMIN_KEY); } catch (e) {} renderLock(); }
   else await unlockRadio();
@@ -1757,7 +2478,7 @@ function renderGame() {
   const secs = genre ? [[genre, genreStations(genre)]].filter(([, l]) => l.length)
     : gameOpen === "Favorites" ? [["Favorites", favStations()]].filter(([, l]) => l.length)
     : groups().filter(([game, , , gameName]) => (gameName || game) === gameOpen)
-      .map(([game, label, test]) => [label, stations.filter(test).sort((a, b) => a.name.localeCompare(b.name))])
+      .map(([game, label, test]) => [label, stations.filter(test).sort(byOrder)])
       .filter(([, list]) => list.length);
   const all = secs.flatMap(([, list]) => list);
   if (!all.length) { if (gameOpen === "Favorites") { $("gameList").innerHTML = '<p class="set-note">No favorites yet - tap the heart on a station.</p>'; $("gameList").dataset.k = ""; } return; }
@@ -2005,6 +2726,7 @@ function paint() {
   const img = $("npArt"); if (img.getAttribute("src") !== art) { img.src = art; img.className = isLogo(art) ? "logo" : ""; }
   $("npBg").style.backgroundImage = `url("${art}")`;
   $("npTitle").textContent = t1; $("npArtist").textContent = t2; $("npAlbum").textContent = album;
+  wavelength._paint({ title: t1, artist: t2, album, art, station: sname, station_id: current.slug || null, collection: game, podcast: !!pod });
   loadLyrics(!pod && current.type === "live" ? ((detail && detail.slug === current.slug ? detail : stations.find((s) => s.slug === current.slug)) || {}).now : null);
   $("npLyrics").hidden = !lyrHas;
   if (!$("lyrv").hidden) {
@@ -2083,6 +2805,9 @@ setInterval(loadStations, 20000);
 window.addEventListener("pagehide", savePos);
 
 renderSeg(); loadStations();
+</script>
+<script>/* (your own JavaScript from Settings -> Advanced - last, and not with ?safe=1) */
+if (!/[?&]safe=1/.test(location.search)) { const cj = document.createElement("script"); cj.src = "/custom.js"; document.body.appendChild(cj); }
 </script>
 </body>
 </html>
