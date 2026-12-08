@@ -17,6 +17,9 @@ services:
       - ${MUSIC_DIR}:/music
       # The radio's working data: schedules, song info, artwork, converted clips
       - ./cache:/cache
+      # Optional: more folders the radio may use - extra music folders and hand-made stations (Settings -> Library),
+      # set times' clips. Mount each under /media; add ":ro" to keep it read-only.
+      # - ${MEDIA_DIR}:/media/more
     logging:
       options:
         max-size: "1m"

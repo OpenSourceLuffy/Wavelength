@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Wavelength: your own radio stations, live, from a music folder - the way ErsatzTV runs TV channels.
-(It began as GTA Radio - the GTA games' radio rips as live stations - which GTA mode still does best.)
+(It began as GTA Radio - the GTA games' radio rips as live stations - which the GTA mode plugin still does best.)
 
 - Every station has a schedule worked out from a fixed starting point (1 Jan 2026), so it always
   "knows where it would be" - tune in and you join mid-song, like the game.
@@ -31,6 +31,7 @@ import html
 import importlib.util
 import io
 import json
+import math
 import os
 import random
 import re
@@ -529,7 +530,10 @@ def natural(s):
 # /media) can be used or browsed - the rest of the computer can't.
 LIBCFG_PATH = os.path.join(CACHE, "library_config.json")
 MEDIA_ROOTS = [os.path.abspath(p) for p in os.environ.get("MEDIA_ROOTS", "").split(os.pathsep) if p.strip()]
-EXTRA_KINDS = ["Idents", "DJ Talk", "Ads & News Intros", "Talk & Segments", "Ads", "Time of Day"]
+EXTRA_KINDS = ["Idents", "DJ Talk", "Song Intros & Outros", "Ads & News Intros", "Talk & Segments", "Ads", "Time of Day"]
+# (a song's own intro / outro: "DJ Intro - Artist - Title 01.mp3", "Intro - Artist - Title.mp3" or
+#  "Station - DJ Outro - Artist - Title.mp3" - matched to the song "Artist - Title")
+IO_NAME = re.compile(r"(?:^|\bDJ |- )(Intro|Outro) - (.+)$")
 WALK_MAX = 20000   # (files read from one source folder, at most)
 
 
@@ -644,13 +648,14 @@ def track_title(path, title):
     return track
 
 
-def browse(path):
-    """The editor's folder picker: the folders and playlists in a folder (the roots when none is given)."""
+def browse(path, files=False):
+    """The editor's folder picker: the folders and playlists in a folder (the roots when none is given) - and with
+    files, its MP3s too (a set time's clip)."""
     if not path:
-        return {"path": "", "parent": None, "dirs": [{"name": r, "path": r} for r in roots() if os.path.isdir(r)], "playlists": [], "mp3s": 0}
+        return {"path": "", "parent": None, "dirs": [{"name": r, "path": r} for r in roots() if os.path.isdir(r)], "playlists": [], "mp3s": 0, "files": []}
     if not (os.path.isdir(path) and inside_roots(path)):
         raise ValueError("that folder can't be used")
-    dirs, lists, mp3s = [], [], 0
+    dirs, lists, mp3s, mp3_list = [], [], 0, []
     for n in sorted(listdir(path), key=natural):
         if n.startswith("."):
             continue
@@ -661,9 +666,11 @@ def browse(path):
             lists.append({"name": n, "path": p})
         elif n.lower().endswith(".mp3"):
             mp3s += 1
+            if files and len(mp3_list) < 1000:
+                mp3_list.append({"name": n, "path": p})
     parent = os.path.dirname(path.rstrip(os.sep))
     at_root = any(os.path.abspath(path) == r for r in roots())
-    return {"path": path, "parent": "" if at_root else parent, "dirs": dirs[:500], "playlists": lists[:200], "mp3s": mp3s}
+    return {"path": path, "parent": "" if at_root else parent, "dirs": dirs[:500], "playlists": lists[:200], "mp3s": mp3s, "files": mp3_list}
 
 
 def update_libcfg(d):
@@ -939,15 +946,16 @@ async def convert_all(lib):
 
 
 # --- the schedules -----------------------------------------------------------------------------
-def is_night(t):
+def is_night(t, mix=None):
+    m = mix or MIX_NORMAL
     h = datetime.datetime.fromtimestamp(t, TZ).hour
-    return h >= NIGHT[0] or h < NIGHT[1]
+    return h >= m["night"] or h < m["morning"]
 
 
 _SPLIT = {}
 
 
-def pick(rng, pool, t):
+def pick(rng, pool, t, mix=None):
     """A clip for the time of day: the night ones at night, the others by day (any if there are none)."""
     if not pool:
         return None
@@ -955,15 +963,18 @@ def pick(rng, pool, t):
     if key not in _SPLIT:  # (split once per pool, not on every pick)
         _SPLIT[key] = ([x for x in pool if x["pod"] == "night"], [x for x in pool if x["pod"] != "night"])
     night, day = _SPLIT[key]
-    return rng.choice((night if is_night(t) else day) or pool)
+    return rng.choice((night if is_night(t, mix) else day) or pool)
 
 
-def for_the_hour(pool, t):
-    """Time-of-day lines for the hour at t: morning 5-12, afternoon 12-17, evening 17-21, night 21-5 (radio time)."""
+def for_the_hour(pool, t, mix=None):
+    """Time-of-day lines for the hour at t: the part of the day it's in (Settings -> Station mix -> Times of day;
+    normally morning 6-12, afternoon 12-17, evening 17-20, night 20-6, radio time)."""
     if not pool:
         return []
+    m = mix or MIX_NORMAL
     h = datetime.datetime.fromtimestamp(t, TZ).hour
-    part = "morning" if 5 <= h < 12 else "afternoon" if h < 17 and h >= 12 else "evening" if 17 <= h < 21 else "night"
+    part = "morning" if m["morning"] <= h < m["afternoon"] else "afternoon" if m["afternoon"] <= h < m["evening"] \
+        else "evening" if m["evening"] <= h < m["night"] else "night"
     return [x for x in pool if x["pod"] == part]
 
 
@@ -973,12 +984,16 @@ def song_key(title):
 
 # How often the station's own audio is mixed in between songs (Settings - Station mix). NORMAL is the rules as
 # they always were, so the same timelines; 0 = never. Each schedule keeps the mix it was made with.
-MIX_NORMAL = {"ads_every": 12, "ident_every": 3, "dj_every": 5, "talk_every": 15, "intro_pct": 35, "outro_pct": 20}
+MIX_NORMAL = {"ads_every": 12, "ident_every": 3, "dj_every": 5, "talk_every": 15, "intro_pct": 35, "outro_pct": 20,
+              # (the parts of the day, by the hour each starts (radio time): time-of-day lines - "(Morning)" ... "(Night)"
+              #  in their names - play in their part; night versions of clips - "(Night)" - from night to morning)
+              "morning": 6, "afternoon": 12, "evening": 17, "night": 20}
 MIX_LIMITS = {"ads_every": (3, 100), "ident_every": (1, 50), "dj_every": (2, 100), "talk_every": (2, 100),
-              "intro_pct": (0, 100), "outro_pct": (0, 100)}
+              "intro_pct": (0, 100), "outro_pct": (0, 100), "morning": (0, 23), "afternoon": (0, 23), "evening": (0, 23), "night": (0, 23)}
+DAY_PARTS = ("morning", "afternoon", "evening", "night")
 
 
-def build_cycle(st, k, t0, mix=None):
+def build_cycle(st, k, t0, mix=None, ovl=None):
     """Cycle k of a station's schedule: one pass through its songs, with station audio between them.
     The same station and k always give the same cycle, so the schedule is known without being stored."""
     mix = mix or MIX_NORMAL
@@ -1023,7 +1038,7 @@ def build_cycle(st, k, t0, mix=None):
     if "_io" not in st:  # (each song's own DJ intros / outros, found once per station)
         st["_io"] = ({}, {})
         for x in ex.get("Song Intros & Outros", []):
-            m = re.search(r"DJ (Intro|Outro) - (.+)$", x["title"])
+            m = IO_NAME.search(x["title"])
             if m:
                 st["_io"][0 if m.group(1) == "Intro" else 1].setdefault(song_key(m.group(2)), []).append(x)
     intros, outros = st["_io"]
@@ -1032,44 +1047,54 @@ def build_cycle(st, k, t0, mix=None):
         ident_done = False
         na = k * len(songs) + n  # (ad breaks count on from the last pass: a station with fewer songs than "ads every" still gets them)
         if talk and n % talk == 0 and ex.get("Talk & Segments"):
-            add(pick(rng, ex["Talk & Segments"], t))
+            add(pick(rng, ex["Talk & Segments"], t, mix))
         elif ads and na % ads == 0 and dj and ex.get("Ads & News Intros"):   # (DJs off: no "into the ads" line either)
-            add(pick(rng, ex["Ads & News Intros"], t))
+            add(pick(rng, ex["Ads & News Intros"], t, mix))
             if ex.get("News") and rng.random() < 0.3:   # (now and then the news instead of the ads, as in the game)
                 add(rng.choice(ex["News"]))
             elif ex.get("Ads"):  # (an ad break, when there are ads - "Ads" in a game's or station's folder)
                 for ad in rng.sample(ex["Ads"], min(len(ex["Ads"]), rng.choice((1, 2)))):
                     add(ad)
             if idents:
-                add(pick(rng, ex.get("Idents", []), t))
+                add(pick(rng, ex.get("Idents", []), t, mix))
                 ident_done = True  # (12 is also a multiple of 3: not a second ident - seen as "ident + ident")
         elif ads and na % ads == 0 and ex.get("Ads"):  # (ads but no "into the ads" lines - GTA V's rips: a plain break)
             for ad in rng.sample(ex["Ads"], min(len(ex["Ads"]), rng.choice((1, 2)))):
                 add(ad)
             if idents and ex.get("Idents"):
-                add(pick(rng, ex["Idents"], t))
+                add(pick(rng, ex["Idents"], t, mix))
                 ident_done = True
         elif dj and n % dj == 0 and (ex.get("DJ Talk") or ex.get("Time of Day")):
             # (a station with time-of-day lines - "Good morning Los Santos" - plays one now and then, at the right
             # hour; stations without them draw nothing extra, so their timelines don't change)
-            tod = for_the_hour(ex.get("Time of Day"), t)
+            tod = for_the_hour(ex.get("Time of Day"), t, mix)
             if tod and (rng.random() < 0.35 or not ex.get("DJ Talk")):
                 add(rng.choice(tod))
             elif ex.get("DJ Talk"):
-                add(pick(rng, ex["DJ Talk"], t))
+                add(pick(rng, ex["DJ Talk"], t, mix))
         if idents and n % idents == 0 and ex.get("Idents") and not ident_done:
-            add(pick(rng, ex["Idents"], t))
-        if intros.get(key) and rng.random() < mix["intro_pct"] / 100:
-            add(rng.choice(intros[key]))
-        add(song)
-        if outros.get(key) and rng.random() < mix["outro_pct"] / 100:
-            add(rng.choice(outros[key]))
+            add(pick(rng, ex["Idents"], t, mix))
+        ci = rng.choice(intros[key]) if intros.get(key) and rng.random() < mix["intro_pct"] / 100 else None
+        co = rng.choice(outros[key]) if outros.get(key) and rng.random() < mix["outro_pct"] / 100 else None
+        # (the DJ over the song's start / end, where it fits - ovl: the station's plans, as its schedule was made
+        # with them; otherwise before / after the song, as it always was)
+        pi = (ovl or {}).get(ci["path"]) if ci else None
+        po = (ovl or {}).get(co["path"]) if co else None
+        if ci and not pi:
+            add(ci)
+        if pi or po:
+            add(dict(song, dur=round(song["dur"] + (pi["pre"] if pi else 0.0) + (po["post"] if po else 0.0), 6), song_dur=song["dur"],
+                     pre=pi["pre"] if pi else 0.0, pi=pi, po=po, ovl_i=ci if pi else None, ovl_o=co if po else None))
+        else:
+            add(song)
+        if co and not po:
+            add(co)
     return items, t
 
 
 def schedule_code():
     """The code that decides a station's timeline (its cycles' order and lengths)."""
-    return "".join(inspect.getsource(f) for f in (build_cycle, pick, is_night, song_key, norm, part_of_day, for_the_hour))
+    return "".join(inspect.getsource(f) for f in (build_cycle, pick, is_night, song_key, norm, part_of_day, for_the_hour)) + IO_NAME.pattern
 
 
 class Schedule:
@@ -1080,6 +1105,7 @@ class Schedule:
         # (the mix it's made with - kept, so a change doesn't upset it midway. Only stations that mix station audio
         # between songs use it: for the rest it's left at Normal, so a mix change doesn't touch them)
         self.mix = dict(current_mix()) if st["kind"] == "gta" else dict(MIX_NORMAL)
+        self.ovl = ovl_table(st) if st["kind"] == "gta" else {}   # (where the DJ goes over the music - kept, like the mix)
         self.starts = [EPOCH]          # cycle k starts at starts[k]
         self.cache = {}
         self.lock = threading.RLock()  # (the warm-up thread and requests both extend the schedule)
@@ -1090,7 +1116,7 @@ class Schedule:
                           {k: [(x["title"], x["dur"]) for x in v] for k, v in sorted(st["extras"].items())}])
         # (the saved start times stay good until the station's files or the scheduling rules change - only the
         # code that lays out a cycle counts, so editing anything else no longer means minutes of working out)
-        self.sig = hashlib.sha1((sig + json.dumps(self.mix, sort_keys=True) + schedule_code()).encode()).hexdigest()
+        self.sig = hashlib.sha1((sig + json.dumps(self.mix, sort_keys=True) + json.dumps(self.ovl, sort_keys=True) + schedule_code()).encode()).hexdigest()
         self.saved_path = os.path.join(CACHE, "schedules", st["slug"] + ".json")
         self.saved = 1
         # (a full broadcast - the same recording(s) in the same order, round and round: every cycle is as long as
@@ -1098,7 +1124,7 @@ class Schedule:
         # the older games - GTA II's 90-second loops came round 422,000 times; this takes a millisecond)
         self.period = None
         if st["kind"] == "sequence":
-            items, end = build_cycle(st, 0, EPOCH, self.mix)
+            items, end = build_cycle(st, 0, EPOCH, self.mix, self.ovl)
             if items and end > EPOCH:
                 self.period = end - EPOCH
                 self.until = float("inf")
@@ -1144,18 +1170,18 @@ class Schedule:
             if k not in self.cache:
                 if len(self.cache) > 8:
                     self.cache.clear()
-                self.cache[k] = build_cycle(self.st, k, EPOCH + k * self.period, self.mix)[0]
+                self.cache[k] = build_cycle(self.st, k, EPOCH + k * self.period, self.mix, self.ovl)[0]
             return self.cache[k]
         with self.lock:
             while len(self.starts) <= k:
-                _, end = build_cycle(self.st, len(self.starts) - 1, self.starts[-1], self.mix)
+                _, end = build_cycle(self.st, len(self.starts) - 1, self.starts[-1], self.mix, self.ovl)
                 self.starts.append(end)
                 if len(self.starts) - self.saved >= 200:
                     self._save()
             if k not in self.cache:
                 if len(self.cache) > 8:
                     self.cache.clear()
-                self.cache[k] = build_cycle(self.st, k, self.starts[k], self.mix)[0]
+                self.cache[k] = build_cycle(self.st, k, self.starts[k], self.mix, self.ovl)[0]
             return self.cache[k]
 
     def at(self, t):
@@ -1839,7 +1865,7 @@ def tile_svg(st):
 <stop offset="0" stop-color="hsl({h},70%,55%)"/><stop offset="1" stop-color="hsl({(h + 40) % 360},75%,30%)"/></linearGradient></defs>
 <rect width="600" height="600" fill="url(#g)"/><text y="{y}" fill="#fff" font-family="-apple-system,Helvetica,Arial,sans-serif"
 font-size="54" font-weight="800">{text}</text><text x="40" y="550" fill="#fff" fill-opacity=".75" font-family="-apple-system,Helvetica,Arial,sans-serif"
-font-size="26" font-weight="600">{html.escape(st['game'])} · {'Podcast' if st['kind'] == 'podcast' else 'Radio' if st.get('loop') else 'Talk'}</text></svg>"""
+font-size="26" font-weight="600">{html.escape(st['game'])} · {'Podcast' if st['kind'] == 'podcast' else 'Talk' if st['kind'] == 'talk' else 'Radio'}</text></svg>"""
 
 
 def song_card(st, x, start=None):
@@ -1852,7 +1878,7 @@ def song_card(st, x, start=None):
             "album": info.get("album") if found else None, "year": (info.get("orig_year") or info.get("year")) if found else None,
             "genre": info.get("genre") if found else None,
             "art": f"/art/song/{info['art']}" if found and info.get("art") else station_art(st),
-            "start": start, "length": round(x["dur"])}
+            "start": start + x.get("pre", 0.0) if start is not None else None, "length": round(x.get("song_dur", x["dur"]))}
 
 
 # ---- station bios (CACHE/bios.json, keyed by station slug): genre, hosts, description, and - for the long
@@ -1986,9 +2012,9 @@ LIB = Library()
 
 # ---- settings shared by every device (favorites, theme, endless rows) - kept in CACHE/prefs.json
 PREFS_PATH = os.path.join(CACHE, "prefs.json")
-THEMES = ("system", "light", "dark", "match",   # (match: "Match the Game" - the selected station's game's theme)
-          "station",                            # ("Match the Station" - colours from the selected station's logo)
-          "gta1", "gta2", "gta3", "vc", "sa", "lcs", "vcs", "gta4", "eflc", "gta5", "gta6")
+THEMES = ("system", "light", "dark", "match",   # (match: a plugin's "Match the ..." - e.g. the GTA mode plugin's game themes)
+          "station")                            # ("Match the Station" - colours from the selected station's logo)
+THEME_ID = re.compile(r"[a-z][a-z0-9-]{0,29}")  # (a plugin's own themes)
 
 
 def load_prefs():
@@ -2004,27 +2030,30 @@ def load_prefs():
 PREFS = load_prefs()
 
 
-# ---- the radio's name and logo, and presets ----------------------------------------------------------------------
-# "none" is the neutral radio (Wavelength); "gta" adds the GTA touches - the GTA game themes, GTA VI / GTA V shelves
-# first and the older games under "Classics", GTA wording, and the GTA icon and name unless your own are set.
-PRESETS = {"none": "Wavelength", "gta": "GTA Radio"}
+# ---- the radio's name and logo ------------------------------------------------------------------------------------
+# Wavelength unless you've set your own - or a plugin gives a default name (plugin.json "defaults": the GTA mode
+# plugin's "GTA Radio"). GTA mode was built in until 2026-12-08: a radio that had it on ("preset": "gta") is offered
+# the plugin in Settings.
 BRAND_DIR = os.path.join(CACHE, "brand")          # (an uploaded logo, as the app's icon sizes)
 ICON_SIZES = {"icon-512.png": 512, "icon-192.png": 192, "apple-touch-icon.png": 180}
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 
 def brand():
-    """The radio's name and logo for the page: {"name", "custom_logo", "v" (changes with the logo), "preset"}."""
-    preset = PREFS.get("preset") if PREFS.get("preset") in PRESETS else "none"
+    """The radio's name and logo for the page: {"name", "default_name", "custom_logo", "v" (changes with the logo),
+    "words" (a plugin's wording), "gta_plugin" (GTA mode was on: offer its plugin)}."""
     logo = os.path.join(BRAND_DIR, "icon-512.png")
     custom = os.path.isfile(logo)
-    return {"name": PREFS.get("brand_name") or PRESETS[preset], "custom_logo": custom, "preset": preset,
-            "v": int(os.path.getmtime(logo)) if custom else preset}
+    dflt = plugin_defaults()
+    default = dflt.get("brand_name") or "Wavelength"
+    return {"name": PREFS.get("brand_name") or default, "default_name": default, "custom_logo": custom,
+            "v": int(os.path.getmtime(logo)) if custom else "default", "words": dflt.get("words", {}), "dj_over_max": dflt.get("dj_over_max", 6),
+            "gta_plugin": PREFS.get("preset") == "gta" and "gta-mode" not in installed_plugins()}
 
 
 def icon_file(name):
-    """An app icon: the uploaded logo, else the preset's own, else the default."""
-    for d in (BRAND_DIR, os.path.join(STATIC, "presets", brand()["preset"]), STATIC):
+    """An app icon: the uploaded logo, else the default."""
+    for d in (BRAND_DIR, STATIC):
         f = os.path.join(d, name)
         if os.path.isfile(f):
             return f
@@ -2409,26 +2438,34 @@ def update_prefs(d):
         PREFS["custom_themes"] = themes
         if str(PREFS.get("theme", "")).startswith("custom:") and not any("custom:" + x["id"] == PREFS["theme"] for x in themes):
             PREFS["theme"] = "system"   # (the theme in use was deleted)
-    if d.get("theme") in THEMES or (isinstance(d.get("theme"), str) and d["theme"].startswith("custom:")
+    if d.get("theme") in THEMES or (isinstance(d.get("theme"), str) and THEME_ID.fullmatch(d["theme"])) or (isinstance(d.get("theme"), str) and d["theme"].startswith("custom:")
                                     and any("custom:" + x["id"] == d["theme"] for x in PREFS.get("custom_themes") or [])):
         PREFS["theme"] = d["theme"]
     if isinstance(d.get("endless"), bool):
         PREFS["endless"] = d["endless"]
     if isinstance(d.get("brand_name"), str):   # (the radio's name: "" = the default for the preset)
         PREFS["brand_name"] = " ".join(d["brand_name"].split())[:40]
-    if d.get("preset") in PRESETS:
-        PREFS["preset"] = d["preset"]
-    for k in ("shuffle", "np_next", "np_recent", "np_station", "np_artist", "np_lyrics", "nightly_scan", "side_files"):   # (Now Playing: shuffle stations; Up Next / Recently Played open)
+    if d.get("preset") == "none":   # (the "GTA mode is a plugin now" note, dismissed or done)
+        PREFS["preset"] = "none"
+    for k in ("shuffle", "np_next", "np_recent", "np_station", "np_artist", "np_lyrics", "nightly_scan", "side_files", "dj_over"):   # (Now Playing: shuffle stations; Up Next / Recently Played open)
         if isinstance(d.get(k), bool):
             PREFS[k] = d[k]
+    if "dj_over_max" in d and (d["dj_over_max"] in OVL_CAPS or d["dj_over_max"] is None):
+        PREFS["dj_over_max"] = d["dj_over_max"]
+        ovl_soon()
+    if isinstance(d.get("dj_over"), bool):
+        ovl_soon()   # (the DJ over the music on / off: new timetables for the stations that change)
     if isinstance(d.get("mix"), dict):   # (each number checked; 0 = never)
         mix = dict(MIX_NORMAL)
         mix.update({k: v for k, v in PREFS.get("mix", {}).items() if k in MIX_NORMAL})
+        before = {k: mix[k] for k in DAY_PARTS}
         for k, (lo, hi) in MIX_LIMITS.items():
             v = d["mix"].get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 v = int(v)
                 mix[k] = 0 if v <= 0 and not k.endswith("_pct") else max(lo, min(hi, v))
+        if not mix["morning"] < mix["afternoon"] < mix["evening"] < mix["night"]:
+            mix.update(before)   # (the parts of the day must come in order - else they stay as they were)
         PREFS["mix"] = mix
     os.makedirs(CACHE, exist_ok=True)
     with open(tmp_for(PREFS_PATH), "w") as f:
@@ -2495,15 +2532,23 @@ def check_manifest(m, base, pid=None):
     js = [x for x in (page.get("js") or []) if plugin_file_ok(base, x)]
     css = [x for x in (page.get("css") or []) if plugin_file_ok(base, x)]
     server = m.get("server") if plugin_file_ok(base, m.get("server")) and str(m.get("server")).endswith(".py") else None
-    if not (js or css or server):
-        raise ValueError("it has nothing to run: no page files and no server file")
+    if not (js or css or server or m.get("defaults")):
+        raise ValueError("it has nothing to run: no page files, no server file and no defaults")
     settings = []
     for x in m.get("settings") or []:
         if isinstance(x, dict) and re.fullmatch(r"[A-Za-z0-9_]{1,40}", str(x.get("key") or "")) and x.get("type", "text") in SETTING_TYPES:
             settings.append({"key": x["key"], "label": str(x.get("label") or x["key"])[:80], "type": x.get("type", "text"),
                              "help": str(x.get("help") or "")[:300], "default": x.get("default"),
                              "options": [str(o) for o in x.get("options") or []][:50]})
-    return {"id": mid, "name": str(m.get("name") or mid)[:60], "version": str(m.get("version") or "0")[:20],
+    dflt = m.get("defaults") if isinstance(m.get("defaults"), dict) else {}
+    defaults = {}
+    if isinstance(dflt.get("brand_name"), str) and dflt["brand_name"].strip():
+        defaults["brand_name"] = " ".join(dflt["brand_name"].split())[:40]
+    if dflt.get("dj_over_max") in (4, 6, 8, 10, 12):
+        defaults["dj_over_max"] = dflt["dj_over_max"]
+    if isinstance(dflt.get("words"), dict):
+        defaults["words"] = {k: str(v)[:80] for k, v in dflt["words"].items() if k in ("like-one", "like-all") and isinstance(v, str)}
+    return {"id": mid, "name": str(m.get("name") or mid)[:60], "version": str(m.get("version") or "0")[:20], "defaults": defaults,
             "description": str(m.get("description") or "")[:500], "author": str(m.get("author") or "")[:80],
             "url": str(m.get("url") or "")[:300] if str(m.get("url") or "").startswith(("http://", "https://")) else "",
             "min_wavelength": str(m.get("min_wavelength") or ""), "page": {"js": js, "css": css}, "server": server,
@@ -2525,6 +2570,18 @@ def installed_plugins():
                 out[pid] = check_manifest(json.load(f), base, pid)
         except (OSError, ValueError) as e:
             out[pid] = {"id": pid, "name": pid, "version": "?", "broken": str(e), "page": {"js": [], "css": []}, "server": None, "settings": []}
+    return out
+
+
+def plugin_defaults():
+    """What enabled plugins set by default (plugin.json "defaults"): {"brand_name", "dj_over_max", "words"} - the
+    first plugin (by id) to set one wins. Your own settings always come first."""
+    out = {}
+    for pid, m in installed_plugins().items():
+        if m.get("broken") or not PLUGSTATE["enabled"].get(pid):
+            continue
+        for k, v in (m.get("defaults") or {}).items():
+            out.setdefault(k, v)
     return out
 
 
@@ -2854,23 +2911,23 @@ def schedules():
 
 
 def display(st, x):
-    return x["title"] if x["kind"] == "song" else f"{st['name']}"
+    return x["title"] if x["kind"] in ("song", "Event") else f"{st['name']}"
 
 
-LABELS = {"Idents": "Station ident", "DJ Talk": "DJ", "Song Intros & Outros": "DJ", "Ads": "Advert", "News": "News", "Time of Day": "DJ",
+LABELS = {"Event": "Set time", "Idents": "Station ident", "DJ Talk": "DJ", "Song Intros & Outros": "DJ", "Ads": "Advert", "News": "News", "Time of Day": "DJ",
           "Ads & News Intros": "DJ", "Talk & Segments": "Talk"}
 
 
 def now_playing(s, t=None):
     """What's on air: the song (with Apple's info and artwork), or the station's own audio between songs."""
     t = t or time.time()
-    found = schedules()[s].at(t)
+    found = on_air(s, t)
     if not found:
         return None
     start, x = found
     st = LIB.stations[s]
-    plan = _PLANS.get((s, round(start, 3)))   # (its file failed: what's really playing is a stand-in)
-    if plan and plan[0][0] is not x:
+    plan = _PLANS.get((s, round(start, 3), round(x["dur"], 3)))   # (its file failed: what's really playing is a stand-in)
+    if plan and plan[0][0] is not x and not (x.get("pi") or x.get("po") or x.get("cut")):   # (the DJ-over parts aren't stand-ins)
         for y, _, seg_from, seg_len in plan:
             if seg_from <= t < seg_from + seg_len:
                 start, x = seg_from, dict(y, dur=seg_len)
@@ -2878,10 +2935,10 @@ def now_playing(s, t=None):
     if x["kind"] == "song" and not st.get("loop"):
         card = song_card(st, x, start)
         # (lead: the silence skipped at the song's start - lyrics are timed from the track's very beginning)
-        card.update(is_song=st["kind"] in ("gta", "shuffle"), elapsed=round(t - start), lead=round(x.get("lead", 0.0), 2))
+        card.update(is_song=st["kind"] in ("gta", "shuffle"), elapsed=max(0, round(t - card["start"])), lead=round(x.get("lead", 0.0), 2))
         return card
     # (an advert shows its own name - "Pisswasser", "Up 'n' Atom" - with "Advert" under it)
-    return {"is_song": False, "title": x["title"] if x["kind"] == "Ads" else st["name"],
+    return {"is_song": False, "title": x["title"] if x["kind"] in ("Ads", "Event") else st["name"],
             "artist": "Full broadcast" if st.get("loop") else LABELS.get(x["kind"], "On air"), "album": None, "year": None,
             "genre": None, "art": station_art(st), "start": start, "length": round(x["dur"]), "elapsed": round(t - start)}
 
@@ -2959,11 +3016,23 @@ def usable(st, item):
 
 def plan_slot(st, x, start):
     """[(item, path, from, seconds)] that fill the slot [start, start + dur): x itself, or stand-ins."""
-    key = (st["slug"], round(start, 3))
+    key = (st["slug"], round(start, 3), round(x["dur"], 3))   # (the length too: an item cut short by a set time)
     if key in _PLANS:
         return _PLANS[key]
+    if x["kind"] == "Event":   # (a set time: its clip, converted to the station's format if it isn't yet)
+        ev = next((e for e in EVENTS["list"] if e["id"] == x.get("event")), None)
+        if ev:
+            x = event_item(ev, st, make=True)
+    if x.get("cut"):   # (cut short by a set time: its plan, stopping when the set time starts)
+        full = plan_slot(st, x["cut"], start)
+        end = start + x["dur"]
+        plan = [(y, py, f, min(n, end - f)) for y, py, f, n in full if f < end - 0.05]
+        _PLANS[key] = plan
+        return plan
     p = usable(st, x)
-    if p:
+    if p and (x.get("pi") or x.get("po")):
+        plan = ovl_slot(st, x, start, p)
+    elif p:
         plan = [(x, p, start, x["dur"])]
     else:
         pool = (st["songs"] if x["kind"] == "song" else st["extras"].get(x["kind"], [])) or st["songs"]
@@ -2983,6 +3052,997 @@ def plan_slot(st, x, start):
         _PLANS.clear()
     _PLANS[key] = plan
     return plan
+
+
+# ---- set times (the library editor's Set times): a clip played at a set time - every day, on chosen days, or on
+# one date - on chosen stations. It cuts in at that moment, like the news on the hour; afterwards the station is
+# where its timetable is then. Kept in CACHE/events.json; each clip converted once to each station format it plays
+# in (CACHE/events/). The timetables themselves don't change: on_air() lays the set times over them.
+EVENTS_PATH = os.path.join(CACHE, "events.json")
+EVENT_DIR = os.path.join(CACHE, "events")
+def _read_events():
+    try:
+        with open(EVENTS_PATH) as f:
+            return json.load(f).get("events", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+EVENTS = {"list": _read_events()}
+
+
+def save_events(items):
+    out = []
+    for e in (items or [])[:200]:
+        if not isinstance(e, dict):
+            continue
+        path = str(e.get("path") or "")
+        if not (path.lower().endswith(".mp3") and os.path.isfile(path) and inside_roots(path)):
+            raise ValueError(f"{os.path.basename(path) or 'a set time'}: choose an MP3 inside the music folders")
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", str(e.get("time") or ""))
+        if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59 or int(m.group(3) or 0) > 59:
+            raise ValueError(f"{e.get('name') or 'a set time'}: give it a time, like 15:00")
+        date = str(e.get("date") or "")
+        if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise ValueError(f"{e.get('name') or 'a set time'}: the date should look like 2026-12-31")
+        days = sorted({int(d) for d in e.get("days") or [] if str(d).isdigit() and 0 <= int(d) <= 6}) or list(range(7))
+        stations = "all" if e.get("stations") == "all" else [x for x in e.get("stations") or [] if x in LIB.stations]
+        if stations != "all" and not stations:
+            raise ValueError(f"{e.get('name') or 'a set time'}: choose at least one station")
+        info = probe(path) or {}
+        if not info.get("dur"):
+            raise ValueError(f"{os.path.basename(path)} can't be read")
+        out.append({"id": re.sub(r"[^a-z0-9]", "", str(e.get("id") or ""))[:16] or hashlib.sha1(f"{path}{time.time()}".encode()).hexdigest()[:10],
+                    "name": " ".join(str(e.get("name") or os.path.splitext(os.path.basename(path))[0]).split())[:80],
+                    "path": path, "time": f"{int(m.group(1)):02d}:{m.group(2)}" + (f":{m.group(3)}" if m.group(3) and m.group(3) != "00" else ""),
+                    "days": days, "date": date, "stations": stations, "enabled": e.get("enabled") is not False,
+                    "dur": round(info["dur"], 3), "mtime": int(os.path.getmtime(path))})
+    EVENTS["list"] = out
+    _OCC.clear()
+    os.makedirs(CACHE, exist_ok=True)
+    with open(tmp_for(EVENTS_PATH), "w") as f:
+        json.dump({"events": out}, f, indent=1)
+    replace_file(tmp_for(EVENTS_PATH), EVENTS_PATH)
+    threading.Thread(target=prepare_events, daemon=True).start()
+    return out
+
+
+def event_audio(ev, fmt):
+    """The set time's clip in a station's format (sample rate, channels) - converted once, kept in CACHE/events."""
+    sr, ch = fmt
+    out = os.path.join(EVENT_DIR, f"{ev['id']}-{ev['mtime']}-{sr}-{ch}.mp3")
+    if not os.path.exists(out):
+        os.makedirs(EVENT_DIR, exist_ok=True)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ev["path"], "-map", "0:a:0", "-map_metadata", "-1", "-ar", str(sr), "-ac", str(ch),
+                            "-c:a", "libmp3lame", "-b:a", "256k", "-write_xing", "0", "-f", "mp3", out + ".part"], capture_output=True, timeout=600)
+        if r.returncode:
+            raise ValueError(r.stderr.decode(errors="replace")[-200:])
+        replace_file(out + ".part", out)
+    return out
+
+
+def prepare_events():
+    """Each set time's clip in every format its stations play in, made ahead (and old copies removed)."""
+    keep = set()
+    for ev in list(EVENTS["list"]):
+        for s in (LIB.stations if ev["stations"] == "all" else ev["stations"]):
+            st = LIB.stations.get(s)
+            if st and st["kind"] != "podcast":
+                try:
+                    keep.add(os.path.basename(event_audio(ev, st["format"])))
+                except (OSError, ValueError, subprocess.SubprocessError) as e:
+                    log(f"set time {ev['name']}: couldn't convert it ({str(e)[:100]})")
+    if os.path.isdir(EVENT_DIR):
+        for f in os.listdir(EVENT_DIR):
+            if f.endswith(".mp3") and f not in keep:
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(EVENT_DIR, f))
+
+
+def events_for(s):
+    st = LIB.stations.get(s)
+    if not st or st["kind"] == "podcast":
+        return []
+    return [e for e in EVENTS["list"] if e["enabled"] and (e["stations"] == "all" or s in e["stations"])]
+
+
+_OCC = {}
+
+
+def occurrences(ev, t0, t1):
+    """The start times (epoch) of a set time between t0 and t1, in the radio's time zone."""
+    out = []
+    d = datetime.datetime.fromtimestamp(t0 - ev["dur"] - 86400, TZ).date()
+    last = datetime.datetime.fromtimestamp(t1, TZ).date()
+    hh, mm, ss = (int(x) for x in (ev["time"] + ":00").split(":")[:3])
+    while d <= last:
+        key = (ev["id"], ev["time"], d)
+        if key not in _OCC:
+            ok = d.isoformat() == ev["date"] if ev["date"] else d.weekday() in ev["days"]
+            _OCC[key] = datetime.datetime(d.year, d.month, d.day, hh, mm, ss, tzinfo=TZ).timestamp() if ok else None
+            if len(_OCC) > 20000:
+                _OCC.clear()
+        start = _OCC.get(key)
+        if start is not None and start + ev["dur"] > t0 and start < t1:
+            out.append(start)
+        d += datetime.timedelta(days=1)
+    return out
+
+
+def event_item(ev, st, make=False):
+    """A set time as a timetable item - its clip in the station's format (made now with make; plan_slot does, aside)."""
+    sr, ch = st["format"]
+    path = os.path.join(EVENT_DIR, f"{ev['id']}-{ev['mtime']}-{sr}-{ch}.mp3")
+    if make:
+        try:
+            path = event_audio(ev, st["format"])
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            log(f"set time {ev['name']}: couldn't convert it ({str(e)[:100]})")
+    return {"kind": "Event", "path": path, "sr": st["format"][0], "ch": st["format"][1], "dur": ev["dur"], "lead": 0.0,
+            "title": ev["name"], "pod": None, "event": ev["id"]}
+
+
+def on_air(s, t, sch=None):
+    """(start, item) on station s at time t: a set time if one is on, else the timetable's item - cut short where a
+    set time starts during it."""
+    sch = sch or schedules()[s]
+    evs = events_for(s)
+    if evs:
+        for ev in evs:
+            for st0 in occurrences(ev, t, t + 0.001):
+                if st0 <= t < st0 + ev["dur"]:
+                    return st0, event_item(ev, LIB.stations[s])
+    found = sch.at(t)
+    if not found or not evs:
+        return found
+    start, x = found
+    nxt = min((o for ev in evs for o in occurrences(ev, t, start + x["dur"]) if t < o < start + x["dur"]), default=None)
+    if nxt is not None:
+        x = dict(x, dur=round(nxt - start, 6), cut=x)
+    return start, x
+
+
+def items_with_events(s, sch, t0, t1):
+    """items_between with the set times laid over: the parts of items around them, and the set times themselves."""
+    evs = events_for(s)
+    occ = sorted((o, o + ev["dur"], ev) for ev in evs for o in occurrences(ev, t0, t1))
+    if not occ:
+        yield from items_between(sch, t0, t1)
+        return
+    st = LIB.stations[s]
+    done = set()
+    for start, x in items_between(sch, t0, t1):
+        end, a = start + x["dur"], start
+        for o0, o1, ev in occ:
+            if o1 <= a or o0 >= end:
+                continue
+            if o0 > a:
+                yield a, dict(x, dur=o0 - a)
+            if (o0, ev["id"]) not in done:
+                done.add((o0, ev["id"]))
+                yield o0, event_item(ev, st)
+            a = max(a, o1)
+        if a < end:
+            yield a, dict(x, dur=end - a)
+
+
+# ---- the DJ over the music: a song's DJ intro over its opening (before the singing), its outro over the ending,
+# like the games - instead of before / after it. Where the singing starts and ends comes from the song's timed
+# lyrics (LRCLIB, when they're for this version of the song); without them the DJ talks over at most ovl_cap()
+# seconds. Clips with music in them (GTA V's, cut from the game's broadcasts) still play before / after.
+# Every pairing can be heard and vetoed at /review/overlaps; Settings -> Station mix switches it all off.
+#
+# Only the overlap is mixed (ffmpeg) - a "head" file (the DJ's lead-in and the song up to just after the DJ) and a
+# "tail" (the ending with the outro) - kept in CACHE/overlap; the rest of the song streams from its own file as
+# always. The join back into the song is seamless: the head is encoded without LAME's bit reservoir, timed to the
+# sample with the song's own frames, and its last frame repacked one bitrate step up to carry the bytes the song's
+# next frame borrows from the frames before it (an MP3 frame's main_data_begin) - checked bit-exact after the
+# join (2026-12-07). Only MPEG-1 stations (32 / 44.1 / 48 kHz) - all the ones with intros.
+OVL_PATH = os.path.join(CACHE, "overlaps.json")           # (measurements: each clip's bass, each song's timing)
+OVL_MARKS_PATH = os.path.join(CACHE, "overlap_marks.json")  # (your marks: "good" / "veto")
+OVL_DIR = os.path.join(CACHE, "overlap")
+OVL_RENDER = "1"          # (bump when the mixing changes: the parts are made again)
+OVL_TEST = "1"            # (bump when the join test changes: it's run again)
+OVL_CAPS = (4, 6, 8, 10, 12)   # (Settings: seconds the DJ talks over the music at most when the singing's timing isn't
+                                #  known - 6, or a plugin's default: the GTA mode plugin's 10, the games' intros being made for it)
+
+
+def ovl_cap():
+    v = PREFS.get("dj_over_max")
+    return float(v) if v in OVL_CAPS else float(plugin_defaults().get("dj_over_max") or 6)
+OVL_MUSIC = -8.0          # (a clip's bass this close to its overall level (dB): it has music in it - GTA VI voices
+                          #  measure -22 to -9, FlyLo FM's clips over music -7 and -4)
+OVL_SR = (32000, 44100, 48000)
+SPF, LAME_DELAY = 1152, 1105
+
+
+def ovl_read(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+OVL = ovl_read(OVL_PATH, {})
+OVL.setdefault("clips", {})
+OVL.setdefault("songs", {})
+OVL_MARKS = ovl_read(OVL_MARKS_PATH, {})
+_OVL_LOCK = threading.Lock()
+
+
+def save_ovl():
+    with _OVL_LOCK:
+        os.makedirs(CACHE, exist_ok=True)
+        for path, d in ((OVL_PATH, OVL), (OVL_MARKS_PATH, OVL_MARKS)):
+            with open(tmp_for(path), "w") as f:
+                json.dump(d, f)
+            replace_file(tmp_for(path), path)
+
+
+def io_pairs(st):
+    """[(clip, "i" | "o", song)]: each DJ intro / outro of a station with the song it's for."""
+    by = {song_key(x["title"]): x for x in st["songs"]}
+    out = []
+    for x in st["extras"].get("Song Intros & Outros", []):
+        m = IO_NAME.search(x["title"])
+        if m and song_key(m.group(2)) in by:
+            out.append((x, "i" if m.group(1) == "Intro" else "o", by[song_key(m.group(2))]))
+    return out
+
+
+def ovl_plan(st, clip, kind, song, marks=True):
+    """How the DJ goes over the song (seconds from where the song's sound starts) - None: before / after it."""
+    if PREFS.get("dj_over") is False or st["format"][0] not in OVL_SR:
+        return None
+    rk = rel_key(clip["path"])
+    c, sm = OVL["clips"].get(rk), OVL["songs"].get(rel_key(song["path"]))
+    if not (OVL.get("selftest") or {}).get("ok"):
+        return None   # (this computer's ffmpeg hasn't passed the join test - see ovl_selftest)
+    music = c and c.get("bass") is not None and c["bass"] > OVL_MUSIC and OVL_MARKS.get(rk) != "force"
+    if not c or not sm or c.get("bass") is None or music or (marks and OVL_MARKS.get(rk) == "veto"):
+        return None
+    L, D, lead, sr = clip["dur"], song["dur"], song.get("lead", 0.0), st["format"][0]
+    if D < 45 or L < 1:
+        return None
+    if kind == "i":
+        known = sm.get("v") is not None
+        end = sm["v"] - lead - 0.6 if known else 0.3 + ovl_cap()   # (the DJ done by here)
+        if not known and sm.get("v_other") is not None:
+            end = min(end, sm["v_other"] - lead - 0.6)
+        if end < 1.5:
+            return None
+        vs = 0.3 if 0.3 + L <= end else end - L                  # (where the DJ starts; before the song if it's long)
+        pre = max(0.0, -vs)
+        if L - pre < 1.5:
+            return None
+        pre = -(-round(pre * sr) // SPF) * SPF / sr               # (whole frames)
+        return {"t": "i", "vs": round(vs, 3), "pre": round(pre, 6), "L": round(L, 3),
+                "basis": "lyrics" if known else "other lyrics" if sm.get("v_other") is not None else "estimate"}
+    known = sm.get("last") is not None
+    # (without the singing's end: over the fade, or the last 3 s - the song's ending, as a DJ would)
+    room = D - (sm["last"] - lead + 4.0) if known else min(8.0, max(3.0, (sm.get("fade") or 0.0) + 1.0))
+    room = min(max(ovl_cap(), 10.0), room)
+    if room < 1.5:
+        return None
+    ov = min(L, room)
+    return {"t": "o", "b": round(D - ov, 3), "post": round(L - ov, 3), "L": round(L, 3), "basis": "lyrics" if known else "estimate"}
+
+
+def ovl_table(st):
+    """{clip path: plan} for a station's intros / outros that go over their songs."""
+    out = {}
+    for clip, kind, song in io_pairs(st):
+        pl = ovl_plan(st, clip, kind, song)
+        if pl:
+            out[clip["path"]] = pl
+    return out
+
+
+def clip_bass(path):
+    """How much of a clip is bass (dB under its overall level): a DJ's voice alone has little; music under it, lots."""
+    def mean(af):
+        e = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", af, "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=120).stderr
+        m = re.findall(r"mean_volume: (-?[\d.]+) dB", e)
+        return float(m[-1]) if m else None
+    a, b = mean("volumedetect"), mean("lowpass=f=120,lowpass=f=120,volumedetect")
+    return None if a is None or b is None else round(b - a, 1)
+
+
+def song_timing(st, x):
+    """When the singing starts and ends in the file - from its timed lyrics, if they're for this version (LRCLIB
+    gives the length it timed them to)."""
+    p = playable_path(st, x)
+    length = frame_index(p)[2][-1]
+    card = song_card(st, x)
+    hit = LYRICS.peek(card["artist"], card["title"]) or {}
+    out = {"len": round(length, 2), "v": None, "last": None, "lyr": "none"}
+    if hit.get("synced"):
+        ts = []
+        for mm, ss, text in re.findall(r"^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", hit["synced"], re.M):
+            if re.sub(r"\[\d+:\d+(?:\.\d+)?\]", "", text).strip():
+                ts.append(int(mm) * 60 + float(ss))
+        if ts and hit.get("duration") and abs(hit["duration"] - length) <= 3:
+            out.update(v=round(min(ts), 2), last=round(max(ts), 2), lyr="synced")
+        elif ts:
+            # (timed to another version - the album's, usually, where the radio's is an edit: its opening is
+            # mostly the same, so where the singing starts there only ever makes the DJ stop sooner)
+            out.update(v_other=round(min(ts), 2), lyr="another version")
+    return out
+
+
+def song_fade(st, x):
+    """How long the song's ending fades (seconds before its sound ends that are well under its level)."""
+    p = playable_path(st, x)
+    end = x.get("lead", 0.0) + x["dur"]
+    start = max(0.0, end - 30)
+    e = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", p,
+                        "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, timeout=120).stderr
+    pts = [(float(t), float(m)) for t, m in re.findall(r"t:\s*([\d.]+)\s+TARGET:\S+ LUFS\s+M:\s*(-?[\d.]+)", e)]
+    vals = sorted(m for _, m in pts if m > -70)
+    if not vals:
+        return 0.0
+    loud = [t for t, m in pts if m >= vals[len(vals) // 2] - 6]
+    return round(max(0.0, min(20.0, (end - start) - max(loud))), 2) if loud else 0.0
+
+
+def overlaps_job(j):
+    """Measure what the DJ-over plans need (new clips and songs only; lyrics looked at again), then new timetables
+    for the stations whose plans changed."""
+    j.update(phase="testing")
+    ovl_selftest()
+    j.update(phase="measuring")
+    clips, songs = [], {}
+    for st in list(LIB.stations.values()):
+        if st["kind"] != "gta" or st["format"][0] not in OVL_SR:
+            continue
+        for clip, kind, song in io_pairs(st):
+            if rel_key(clip["path"]) not in OVL["clips"]:
+                clips.append((st, clip))
+            sm = OVL["songs"].get(rel_key(song["path"]))
+            if sm is None or sm.get("lyr") != "synced" or (kind == "o" and "fade" not in sm):
+                songs.setdefault(rel_key(song["path"]), [st, song, set()])[2].add(kind)
+    j.update(total=len(clips) + len(songs), done=0)
+    if clips or songs:
+        log(f"DJ over the music: measuring {len(clips)} clips and {len(songs)} songs")
+    for n, (st, clip) in enumerate(clips, 1):
+        checkpoint(j)
+        p = playable_path(st, clip)
+        if p:
+            try:
+                OVL["clips"][rel_key(clip["path"])] = {"bass": clip_bass(p)}
+            except (OSError, subprocess.SubprocessError) as e:
+                log(f"DJ over the music: {os.path.basename(clip['path'])[:50]} - {e}")
+        j["done"] += 1
+        if n % 100 == 0:
+            save_ovl()
+    for rk, (st, song, kinds) in songs.items():
+        checkpoint(j)
+        try:
+            if playable_path(st, song):
+                sm = OVL["songs"].get(rk, {})
+                sm.update(song_timing(st, song))
+                if "o" in kinds and "fade" not in sm:
+                    sm["fade"] = song_fade(st, song)
+                OVL["songs"][rk] = sm
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            log(f"DJ over the music: {os.path.basename(song['path'])[:50]} - {e}")
+        j["done"] += 1
+    save_ovl()
+    checkpoint(j)
+    stale = {s for s, sch in list(SCHED.items()) if sch.st["kind"] == "gta" and sch.ovl != ovl_table(sch.st)}
+    if stale:
+        reschedule(j, lambda st: st["slug"] in stale, False, "DJ over the music updated")
+
+
+_OVL_TIMER = {"t": None}
+
+
+def ovl_soon():
+    """New timetables a little after the last change (marks come in a few at a time)."""
+    if _OVL_TIMER["t"]:
+        _OVL_TIMER["t"].cancel()
+    _OVL_TIMER["t"] = threading.Timer(20, lambda: enqueue("overlaps"))
+    _OVL_TIMER["t"].daemon = True
+    _OVL_TIMER["t"].start()
+
+
+def mp3_borrow(h):
+    """An MPEG-1 Layer III frame's main_data_begin: bytes of its data that are in the frames before it."""
+    crc = 2 if (h[1] & 1) == 0 else 0
+    return int.from_bytes(h[4 + crc:6 + crc], "big") >> 7
+
+
+def mp3_data_at(h):
+    """Where an MPEG-1 Layer III frame's main data starts (after its header, CRC and side info)."""
+    return 4 + (2 if (h[1] & 1) == 0 else 0) + (17 if (h[3] >> 6) == 3 else 32)
+
+
+def ovl_encode(song_bytes, voice, filt, sr, ch, br=256):
+    """The mix as MP3 frames: br kbps, no bit reservoir (each frame's data in itself) - [(bytes)]."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "mp3", "-i", "pipe:0", "-i", voice, "-filter_complex", filt, "-map", "[o]",
+                        "-ar", str(sr), "-ac", str(ch), "-c:a", "libmp3lame", "-b:a", f"{br}k", "-reservoir", "0", "-write_xing", "0",
+                        "-id3v2_version", "0", "-write_id3v1", "0", "-f", "mp3", "pipe:1"], input=song_bytes, capture_output=True, timeout=180)
+    if r.returncode or not r.stdout:
+        raise ValueError(r.stderr.decode(errors="replace")[-300:])
+    b = r.stdout
+    out, i = [], 0
+    i, h = first_frame(b, 0)
+    while i is not None and i < len(b):
+        h = frame_header(b, i)
+        if not h:
+            break
+        out.append(b[i:i + h[0]])
+        i += h[0]
+    return out
+
+
+DUCK = "sidechaincompress=threshold=0.05:ratio=4:attack=20:release=600"
+
+
+def pcm_of(mp3):
+    """Mono 16-bit samples of some MP3 frames (ffmpeg)."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-f", "s16le", "pipe:1"],
+                       input=mp3, capture_output=True, timeout=60)
+    a = array.array("h")
+    a.frombytes(r.stdout[:len(r.stdout) // 2 * 2])
+    return a
+
+
+def frame_misfit(t, o, f):
+    """How far frame f of t is from the same frame of o (dB, after matching their levels): about -30 for the same
+    music re-encoded, -120 for the very same frames, near 0 for music shifted in time. None for a quiet frame."""
+    a, b = t[f * SPF:(f + 1) * SPF], o[f * SPF:(f + 1) * SPF]
+    if len(a) < SPF or len(b) < SPF:
+        return None
+    oo = sum(x * x for x in b)
+    if oo < SPF * 100 * 100:   # (quiet: nothing to tell by)
+        return None
+    g = sum(x * y for x, y in zip(a, b)) / oo
+    res = sum((x - g * y) ** 2 for x, y in zip(a, b))
+    return 10 * math.log10(res / oo + 1e-12)
+
+
+def check_join(song_p, starts, ends, head=None, k=None, back=12, tail=None, k2=None):
+    """Whether a head / tail joins its song as it should, decoded and compared with the song itself: the song's
+    own frames after a head exactly as in the file (the borrowed bytes are right), and the music either side of
+    the join in time (not shifted by an encoder that delays differently). Raises ValueError if not."""
+    if head:
+        a = k - back   # (back: song frames the head ends with - 12, fewer if the song starts later in it)
+        o = pcm_of(read_range(song_p, starts[a], ends[min(len(starts) - 1, k + 9)]))
+        t = pcm_of(b"".join(head[-back:]) + read_range(song_p, starts[k], ends[min(len(starts) - 1, k + 9)]))
+        before = [frame_misfit(t, o, f) for f in range(max(1, back - 6), back)]
+        after = [frame_misfit(t, o, f) for f in range(k - a + 1, k - a + 8)]
+        if any(v is not None and v > -60 for v in after):
+            raise ValueError(f"the song after the join isn't as in its file ({max(v for v in after if v is not None):.0f} dB)")
+        if any(v is not None and v > -12 for v in before):
+            raise ValueError(f"the music before the join is out of step ({max(v for v in before if v is not None):.0f} dB)")
+    if tail:
+        a = max(0, k2 - 8)
+        o = pcm_of(read_range(song_p, starts[a], ends[min(len(starts) - 1, k2 + 9)]))
+        t = pcm_of(read_range(song_p, starts[a], ends[k2 - 1]) + b"".join(tail[:9]))
+        after = [frame_misfit(t, o, f) for f in range(k2 - a + 1, k2 - a + 7)]
+        if any(v is not None and v > -12 for v in after):
+            raise ValueError(f"the music after the join is out of step ({max(v for v in after if v is not None):.0f} dB)")
+
+
+def ovl_selftest():
+    """The joins rest on how this ffmpeg's MP3 encoder behaves (its delay, the frames it adds): tried once per ffmpeg
+    version on made-up audio - an intro, one starting before the song, and an outro. If it fails, the DJ stays
+    before / after songs and the log and review page say why."""
+    try:
+        ver = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=30).stdout.split("\n")[0][:120]
+    except (OSError, subprocess.SubprocessError) as e:
+        ver = f"no ffmpeg ({e})"
+    known = OVL.get("selftest") or {}
+    if known.get("ffmpeg") == ver and known.get("v") == OVL_TEST and known.get("ok"):   # (a failure is tried again each time)
+        return known
+    d = os.path.join(OVL_DIR, "selftest")
+    os.makedirs(d, exist_ok=True)
+    res = {"ffmpeg": ver, "v": OVL_TEST, "ok": False, "why": ""}
+    try:
+        song, voice = os.path.join(d, "song.mp3"), os.path.join(d, "voice.mp3")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=60:c=pink:a=0.25:seed=7", "-f", "lavfi", "-i",
+                        "sine=f=220:d=60", "-filter_complex", "[0][1]amix=inputs=2,tremolo=f=2:d=0.6,aformat=channel_layouts=stereo",
+                        "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "320k", song], check=True, capture_output=True, timeout=120)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=700:d=4", "-af", "tremolo=f=5:d=0.9,aformat=channel_layouts=stereo",
+                        "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "192k", voice], check=True, capture_output=True, timeout=60)
+        st = {"format": (48000, 2), "slug": "selftest", "name": "self-test"}
+        times = frame_index(song)[2]
+        base = {"path": song, "kind": "song", "sr": 48000, "ch": 2, "lead": 0.0, "dur": round(times[-1] - 0.5, 3), "title": "self-test"}
+        clip = {"path": voice, "kind": "Song Intros & Outros", "sr": 48000, "ch": 2, "lead": 0.0, "dur": 4.0, "title": "self-test"}
+        pre = 42 * SPF / 48000
+        for pi, po in (({"t": "i", "vs": 0.3, "pre": 0.0, "L": 4.0}, None),
+                       ({"t": "i", "vs": -1.0, "pre": pre, "L": 4.0}, None),
+                       (None, {"t": "o", "b": base["dur"] - 3.0, "post": 1.0, "L": 4.0})):
+            x = dict(base, song_dur=base["dur"], pre=pi["pre"] if pi else 0.0, pi=pi, po=po, ovl_i=clip if pi else None, ovl_o=clip if po else None)
+            r = render_ovl(st, x, keep=False)   # (checks its own joins - raises if they're wrong)
+            for f in (r.get("head"), r.get("tail")):
+                if f:
+                    with contextlib.suppress(OSError):
+                        os.remove(f)
+        res["ok"] = True
+    except Exception as e:
+        res["why"] = f"{type(e).__name__}: {str(e)[:200]}"
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    log(f"DJ over the music: join test with {ver} " + ("passed" if res["ok"] else f"FAILED - the DJ stays before / after songs ({res['why']})"))
+    OVL["selftest"] = res
+    save_ovl()
+    return res
+_OVL_MEM = {}
+_OVL_MADE = threading.Lock()
+
+
+def render_ovl(st, x, keep=True):
+    """The head (intro) / tail (outro) of song item x with the DJ over it - made once, kept in CACHE/overlap.
+    {"head", "head_len", "k", "tail", "tail_len", "k2"}: k = the song frame the head joins, k2 = where the tail
+    takes over."""
+    song_p = playable_path(st, x)
+    key = hashlib.sha1(json.dumps([OVL_RENDER, song_p, os.path.getsize(song_p), (x.get("ovl_i") or {}).get("path"),
+                                   (x.get("ovl_o") or {}).get("path"), x.get("pi"), x.get("po"), st["format"]], sort_keys=True).encode()).hexdigest()[:24]
+    if key in _OVL_MEM:
+        return _OVL_MEM[key]
+    with _OVL_MADE:
+        meta_p = os.path.join(OVL_DIR, key + ".json")
+        m = ovl_read(meta_p, None)
+        if m and all(os.path.exists(m[f]) for f in ("head", "tail") if m.get(f)):
+            _OVL_MEM[key] = m
+            return m
+        starts, ends, times = frame_index(song_p)
+        sr, ch = st["format"]
+        n = len(starts)
+        lead, D = x.get("lead", 0.0), x.get("song_dur", x["dur"])
+        fstart = lambda q: times[q - 1] if q else 0.0
+        i0 = bisect.bisect_right(times, lead)          # (the frame the song's sound starts in)
+        T0 = fstart(i0)
+        out = {}
+        os.makedirs(OVL_DIR, exist_ok=True)
+        if x.get("pi"):
+            pi, clip = x["pi"], x["ovl_i"]
+            P = round(pi["pre"] * sr / SPF)
+            # (the join: the frame that borrows least in the 2 s after the DJ. The head's last frame, repacked to
+            # 320 kbps, carries what it borrows - room for 191 bytes at 256 kbps; a song that borrows more there
+            # (a dense mix: Giza, 297 at least) gets a head a step lower, 192 kbps leaving 384, down to 128)
+            lo = T0 + pi["vs"] + pi["L"] + 0.4
+            cands = [q for q in range(max(i0 + 1, bisect.bisect_left(times, lo)), n - 2) if lo <= fstart(q) < lo + 2.0]
+            if not cands:
+                raise ValueError("no frame to join the song at")
+            bor = {q: mp3_borrow(read_range(song_p, starts[q], starts[q] + 6)) for q in cands}
+            k = min(cands, key=lambda q: bor[q])
+            room = lambda kbps: 144 * 320000 // sr - (144 * kbps * 1000 // sr + 1)
+            br = next((kbps for kbps in (256, 224, 192, 160, 128) if room(kbps) >= bor[k]), None)
+            if br is None:
+                raise ValueError("no frame to join the song at")
+            j0 = max(0, i0 - 2)
+            off = LAME_DELAY - P * SPF + (i0 - j0) * SPF
+            hv = max(0, P * SPF + round(pi["vs"] * sr) - LAME_DELAY)
+            sf = f"atrim=start_sample={off}" if off >= 0 else f"adelay=delays={-off}S:all=1"
+            filt = (f"[0:a]{sf},asetpts=N/SR/TB[s];[1:a]atrim=start={clip.get('lead', 0.0)}:duration={clip['dur']},asetpts=N/SR/TB,"
+                    f"adelay=delays={hv}S:all=1,apad[v];[v]asplit[v1][v2];[s][v1]{DUCK}[d];[d][v2]amix=inputs=2:normalize=0:duration=first[o]")
+            fr = ovl_encode(read_range(song_p, starts[j0], ends[min(n - 1, k + 1)]), playable_path(st, clip), filt, sr, ch, br)
+            want = P + k - i0
+            if len(fr) < want:
+                raise ValueError(f"the head came out short ({len(fr)} of {want} frames)")
+            fr = fr[:want]
+            # (the bytes song frame k borrows: the last ones of the frames before it, headers and side info left out)
+            need, q, res = mp3_borrow(read_range(song_p, starts[k], starts[k] + 6)), k - 1, b""
+            while need > 0 and q >= 0:
+                fb = read_range(song_p, starts[q], ends[q])
+                md = fb[mp3_data_at(fb):]
+                take = md[max(0, len(md) - need):]
+                res, need, q = take + res, need - len(take), q - 1
+            last = fr[-1]
+            size = 144 * 320000 // sr
+            if len(last) + len(res) > size:
+                raise ValueError("the join doesn't fit")
+            hdr = bytearray(last[:4])
+            hdr[2] = (hdr[2] & 0x0D) | (14 << 4)        # (320 kbps, no padding byte)
+            fr[-1] = bytes(hdr) + last[4:] + b"\0" * (size - len(last) - len(res)) + res
+            check_join(song_p, starts, ends, head=fr, k=k, back=min(12, k - i0))
+            hp = os.path.join(OVL_DIR, key + "-head.mp3")
+            with open(hp + ".part", "wb") as f:
+                f.write(b"".join(fr))
+            replace_file(hp + ".part", hp)
+            out.update(head=hp, head_len=len(fr) * SPF / sr, k=k)
+        if x.get("po"):
+            po, clip = x["po"], x["ovl_o"]
+            k2 = bisect.bisect_right(times, T0 + po["b"] - 0.4)
+            if out.get("k"):
+                k2 = max(k2, out["k"] + 40)
+            e = min(n - 1, bisect.bisect_right(times, lead + D))
+            if k2 >= e - 4 or k2 < 3:
+                raise ValueError("no room for the outro")
+            j1 = k2 - 2
+            hv = max(0, 2 * SPF + round((T0 + po["b"] - fstart(k2)) * sr) - LAME_DELAY)
+            whole = max((e + 1 - j1) * SPF - LAME_DELAY, hv + round(clip["dur"] * sr)) + SPF
+            filt = (f"[0:a]atrim=start_sample={LAME_DELAY},asetpts=N/SR/TB,apad=whole_len={whole}[s];"
+                    f"[1:a]atrim=start={clip.get('lead', 0.0)}:duration={clip['dur']},asetpts=N/SR/TB,adelay=delays={hv}S:all=1,"
+                    f"apad=whole_len={whole}[v];[v]asplit[v1][v2];[s][v1]{DUCK}[d];[d][v2]amix=inputs=2:normalize=0:duration=first[o]")
+            fr = ovl_encode(read_range(song_p, starts[j1], ends[e]), playable_path(st, clip), filt, sr, ch)[2:]
+            check_join(song_p, starts, ends, tail=fr, k2=k2)
+            # (the song's frames end at k2; the tail goes on from there - its first frame borrows nothing)
+            tp = os.path.join(OVL_DIR, key + "-tail.mp3")
+            with open(tp + ".part", "wb") as f:
+                f.write(b"".join(fr))
+            replace_file(tp + ".part", tp)
+            out.update(tail=tp, tail_len=len(fr) * SPF / sr, k2=k2)
+        if keep:
+            with open(meta_p, "w") as f:
+                json.dump(out, f)
+            _OVL_MEM[key] = out
+        return out
+
+
+def ovl_slot(st, x, start, p):
+    """plan_slot's parts for a song with the DJ over it: [head], the song's own frames, [tail]."""
+    try:
+        r = render_ovl(st, x)
+    except Exception as e:
+        log(f"{st['name']}: DJ over {x['title'][:40]} couldn't be made ({type(e).__name__}: {str(e)[:120]}) - before / after it instead")
+        r = None
+    end = start + x["dur"]
+    if not r:   # (as it always was: the DJ, the song - a little shorter - the DJ)
+        segs, t = [], start
+        if x.get("pi") and usable(st, x["ovl_i"]):
+            segs.append((x["ovl_i"], usable(st, x["ovl_i"]), t, x["ovl_i"]["dur"]))
+            t += x["ovl_i"]["dur"]
+        tail = x["ovl_o"]["dur"] if x.get("po") and usable(st, x["ovl_o"]) else 0.0
+        segs.append((x, p, t, max(1.0, end - t - tail)))
+        if tail:
+            segs.append((x["ovl_o"], usable(st, x["ovl_o"]), end - tail, tail))
+        return segs
+    times = frame_index(p)[2]
+    segs, t, body_from = [], start, x.get("lead", 0.0)
+    if r.get("head"):
+        segs.append((dict(x, lead=0.0), r["head"], t, r["head_len"] + 0.001))
+        t += r["head_len"]
+        body_from = times[r["k"] - 1]
+    body_to = times[r["k2"] - 1] if r.get("tail") else x.get("lead", 0.0) + x["song_dur"]
+    segs.append((dict(x, lead=body_from), p, t, body_to - body_from - 0.001))
+    t += body_to - body_from
+    if r.get("tail"):
+        segs.append((dict(x, lead=0.0), r["tail"], t, max(0.5, end - t)))
+    return segs
+
+
+def ovl_warm():
+    """Background: the DJ-over parts of what's on and coming up, on stations someone's listening to - made before
+    they're needed. Old parts are cleared out now and then."""
+    last_prune = 0
+    while True:
+        time.sleep(10)
+        try:
+            for s, n in list(LISTENERS.items()):
+                if n <= 0 or s not in LIB.stations or s not in SCHED:
+                    continue
+                st, sch = LIB.stations[s], SCHED[s]
+                f = sch.at(time.time())
+                for _ in range(4):
+                    if not f:
+                        break
+                    start, x = f
+                    if (x.get("pi") or x.get("po")) and playable_path(st, x):
+                        try:
+                            render_ovl(st, x)
+                        except Exception as e:
+                            log(f"{st['name']}: DJ over {x['title'][:40]} couldn't be made ahead ({str(e)[:100]})")
+                    f = sch.at(start + x["dur"] + 0.01)
+            if time.time() - last_prune > 3600 and os.path.isdir(OVL_DIR):
+                last_prune = time.time()
+                metas = sorted((os.path.getmtime(os.path.join(OVL_DIR, f)), f) for f in os.listdir(OVL_DIR) if f.endswith(".json"))
+                for _, f in metas[:max(0, len(metas) - 2500)]:   # (the oldest, beyond 2,500 songs' worth)
+                    key = f[:-5]
+                    _OVL_MEM.pop(key, None)
+                    for suffix in (".json", "-head.mp3", "-tail.mp3"):
+                        with contextlib.suppress(OSError):
+                            os.remove(os.path.join(OVL_DIR, key + suffix))
+        except Exception as e:
+            log(f"DJ over the music: {type(e).__name__}: {e}")
+
+
+# ---- /review/overlaps: every pairing, to hear and veto
+_OVL_IDS = {}
+
+
+def ovl_rows():
+    rows = []
+    _OVL_IDS.clear()
+    for s, st in sorted(LIB.stations.items(), key=lambda kv: (-kv[1].get("year", 0), kv[1]["name"])):
+        if st["kind"] != "gta":
+            continue
+        for clip, kind, song in io_pairs(st):
+            rk = rel_key(clip["path"])
+            cid = hashlib.sha1(rk.encode()).hexdigest()[:12]
+            _OVL_IDS[cid] = (s, clip, kind, song)
+            plan = ovl_plan(st, clip, kind, song, marks=False)
+            c, sm = OVL["clips"].get(rk), OVL["songs"].get(rel_key(song["path"]))
+            why = None
+            if PREFS.get("dj_over") is False:
+                why = "switched off"
+            elif st["format"][0] not in OVL_SR:
+                why = "not for this station's format"
+            elif not c or not sm or c.get("bass") is None:
+                why = "not measured yet"
+            elif not (OVL.get("selftest") or {}).get("ok"):
+                why = "this computer's ffmpeg didn't pass the join test"
+            elif c["bass"] > OVL_MUSIC and OVL_MARKS.get(rk) != "force":
+                why = "the clip has the song in it already"
+            elif not plan:
+                why = "the singing starts right away" if kind == "i" else "the singing goes on to the end"
+            rows.append({"id": cid, "station": shown_name(s, st), "game": shown_game(st["game"]), "kind": kind,
+                         "song": song["title"], "clip": clip["title"], "plan": plan, "why": why, "mark": OVL_MARKS.get(rk, "")})
+    return rows
+
+
+def ovl_preview(cid, now=False):
+    """What the stream sends around the overlap (about 20 s) - or, with now, the DJ before / after it, as now."""
+    if cid not in _OVL_IDS:
+        ovl_rows()
+    s, clip, kind, song = _OVL_IDS[cid]
+    st = LIB.stations[s]
+    p, vp = playable_path(st, song), playable_path(st, clip)
+    if not p or not vp:
+        raise ValueError("not ready")
+    starts, ends, times = frame_index(p)
+    lead, D = song.get("lead", 0.0), song["dur"]
+    sec = lambda t: bisect.bisect_right(times, t)
+    vfr, vb = frames_of(vp)
+    voice = b"".join(vb[a:b] for a, b, _ in vfr)
+    plan = None if now else ovl_plan(st, clip, kind, song, marks=False)
+    if not plan:
+        if kind == "i":
+            q = sec(lead)
+            return voice + read_range(p, starts[q], ends[min(len(starts) - 1, sec(lead + 8))])
+        return read_range(p, starts[sec(lead + D - 8)], ends[min(len(starts) - 1, sec(lead + D))]) + voice
+    x = dict(song, song_dur=D, pre=plan.get("pre", 0.0), pi=plan if kind == "i" else None, po=plan if kind == "o" else None,
+             ovl_i=clip if kind == "i" else None, ovl_o=clip if kind == "o" else None)
+    r = render_ovl(st, x)
+    if kind == "i":
+        with open(r["head"], "rb") as f:
+            head = f.read()
+        k = r["k"]
+        return head + read_range(p, starts[k], ends[min(len(starts) - 1, sec(times[k - 1] + 7))])
+    with open(r["tail"], "rb") as f:
+        tail = f.read()
+    k2 = r["k2"]
+    return read_range(p, starts[sec(times[k2 - 1] - 8)], ends[k2 - 1]) + tail
+
+
+OVL_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DJ over the music - __NAME__</title><style>
+:root { color-scheme: dark; } body { margin: 0; background: #000; color: #f5f5f7; font: 15px/1.4 -apple-system, Helvetica, Arial, sans-serif; }
+.w { max-width: 720px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px 60px; }
+h1 { font-size: 26px; margin: 0 0 4px; } p { color: #98989d; margin: 4px 0 12px; } a { color: #fa2d48; }
+.bar { position: sticky; top: 0; background: #000d; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 10px 0; z-index: 2; }
+.row1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+button, select { font: inherit; border: 0; border-radius: 999px; padding: 7px 12px; background: #2c2c2e; color: #f5f5f7; cursor: pointer; }
+select { border-radius: 10px; max-width: 100%; }
+#all { background: #fa2d48; font-weight: 700; } #count { color: #98989d; font-size: 13px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; } .tabs button { font-size: 13px; } .tabs button.on { background: #f5f5f7; color: #000; }
+ul { list-style: none; margin: 0; padding: 0; } li { border-top: 1px solid #333; padding: 12px 0; } li.playing { background: #1c1c1e; }
+.t { font-weight: 600; } .s { color: #98989d; font-size: 13px; margin: 2px 0 8px; } .st { color: #fa2d48; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.v button.play { background: #fa2d48; font-weight: 700; } .v button.play.on { background: #f5f5f7; color: #000; } #more { margin: 14px 0; width: 100%; } .v { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .v button { font-size: 13px; padding: 7px 12px; }
+.v button.on[data-m=good] { background: #34c759; color: #000; } .v button.on[data-m=veto] { background: #ff9f0a; color: #000; }
+.v button.now.on { background: #0a84ff; } .back { display: inline-block; margin: 0 0 10px; font-size: 16px; text-decoration: none; } .empty { color: #98989d; padding: 20px 0; }
+</style></head><body><div class="w">
+<a class="back" href="/">&lsaquo; Back to the radio</a>
+<h1>DJ over the music</h1>
+<p>Each song's DJ intro talks over its opening, and the outro over its ending, <span id="like">like a real radio station</span>. Listen, and <b>Veto</b> any that sound wrong: those go back to playing before / after the song. <span id="note"></span></p>
+<div class="bar"><div class="row1"><button id="all">&#9654; Play all</button><select id="st" aria-label="Station"></select><span id="count"></span></div>
+<div class="tabs" id="tabs"><button data-tab="todo" class="on">To review</button><button data-tab="good">Sounds good</button><button data-tab="veto">Vetoed</button><button data-tab="apart">Before / after</button></div></div>
+<ul id="l"></ul></div>
+<script>
+let rows = [], tab = "todo", station = "", chain = false, shown = 40, list = [];
+// (one player for the whole page - a player per row was over 1,500 of them, too much for Safari)
+const player = new Audio(); player.preload = "none";
+let playing = null;   // ({id, now} of what the player has)
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pw = () => { try { return localStorage.getItem("gta-admin") || ""; } catch (e) { return ""; } };
+async function send(id, mark) {
+  const go = () => fetch("/api/overlaps/mark", { method: "POST", headers: { "Content-Type": "application/json", "X-Radio-Password": encodeURIComponent(pw()) }, body: JSON.stringify({ id, mark }) });
+  let r = await go();
+  if (r.status === 401) { const p = prompt("Changing the radio needs its password:"); if (!p) return false; try { localStorage.setItem("gta-admin", p); } catch (e) {} r = await go(); }
+  return r.ok;
+}
+let cap = 6;
+const isGood = (m) => m === "good" || m === "force";
+const inTab = (r) => tab === "apart" ? !r.plan : tab === "veto" ? r.plan && r.mark === "veto" : tab === "good" ? r.plan && isGood(r.mark) : r.plan && !r.mark;
+function what(r) {
+  const p = r.plan, n = (x) => x.toFixed(1).replace(/\\.0$/, "");
+  const num = (r.clip.match(/(\\d+)$/) || [])[1], label = (r.kind === "i" ? "Intro" : "Outro") + (num ? " " + Number(num) : "");
+  if (!p) return `${label} - plays ${r.kind === "i" ? "before" : "after"} the song: ${esc(r.why)}`;
+  const by = p.basis === "lyrics" ? "timed by the song's lyrics" : p.basis === "other lyrics" ? "timed by lyrics for another version of the song"
+    : r.kind === "i" ? `no timed lyrics - at most ${cap} s over the music` : "no timed lyrics - over the song's last seconds";
+  if (r.kind === "i") { const over = p.L - p.pre; return `${label} - the DJ ${p.pre > 0.05 ? `starts ${n(p.pre)} s early, then ` : ""}talks over the first ${n(over + Math.max(0, p.vs))} s · ${by}`; }
+  return `${label} - the DJ talks over the last ${n(p.L - p.post)} s${p.post > 0.05 ? ` and ${n(p.post)} s after` : ""} · ${by}`;
+}
+function render() {
+  list = rows.filter((r) => (!station || r.station === station) && inTab(r));
+  const counts = { todo: 0, good: 0, veto: 0, apart: 0 };
+  for (const r of rows) if (!station || r.station === station) counts[!r.plan ? "apart" : r.mark === "veto" ? "veto" : isGood(r.mark) ? "good" : "todo"]++;
+  document.querySelectorAll("#tabs button").forEach((b) => { b.textContent = b.textContent.replace(/ \\(\\d+\\)$/, "") + ` (${counts[b.dataset.tab]})`; b.classList.toggle("on", b.dataset.tab === tab); });
+  document.getElementById("count").textContent = "";
+  const can = (r) => r.plan || r.why !== "not measured yet";
+  document.getElementById("l").innerHTML = list.slice(0, shown).map((r) => `<li data-id="${r.id}"><div class="st">${esc(r.station)}</div><div class="t">${esc(r.song)}</div>
+    <div class="s">${what(r)}</div>
+    <div class="v">${can(r) ? `<button class="play" data-play>${r.plan ? "&#9654; Play" : "&#9654; Play as it is"}</button>` : ""}
+      ${r.plan && r.mark === "force" ? `<button class="now" data-now>&#9654; As it is now</button><button data-m="force" class="on">Overlapped anyway - undo</button>`
+      : r.plan ? `<button class="now" data-now>&#9654; As it is now</button><button data-m="good" class="${r.mark === "good" ? "on" : ""}">Sounds good</button>
+      <button data-m="veto" class="${r.mark === "veto" ? "on" : ""}">${r.mark === "veto" ? "Vetoed - undo" : "Veto"}</button>`
+      : r.why === "the clip has the song in it already" ? `<button data-m="force">Overlap anyway</button>` : ""}</div></li>`).join("")
+    + (list.length > shown ? `<li><button id="more">Show ${Math.min(40, list.length - shown)} more (${list.length - shown} left)</button></li>` : "")
+    || `<li class="empty">Nothing here.</li>`;
+  paintPlaying();
+}
+function paintPlaying() {
+  document.querySelectorAll("li[data-id]").forEach((li) => {
+    const me = playing && playing.id === li.dataset.id && !player.paused;
+    li.classList.toggle("playing", !!me);
+    const b = li.querySelector("[data-play]"), n = li.querySelector("[data-now]"), r = rows.find((x) => x.id === li.dataset.id);
+    if (b) { const on = me && !playing.now; b.classList.toggle("on", on); b.innerHTML = on ? "&#10073;&#10073; Pause" : r && r.plan ? "&#9654; Play" : "&#9654; Play as it is"; }
+    if (n) { const on = me && playing.now; n.classList.toggle("on", on); n.innerHTML = on ? "&#10073;&#10073; Pause" : "&#9654; As it is now"; }
+  });
+}
+function play(id, now) {
+  if (playing && playing.id === id && playing.now === now && !player.paused) { player.pause(); return; }
+  if (!playing || playing.id !== id || playing.now !== now) { player.src = `/api/overlaps/${id}.mp3${now ? "?as=now" : ""}`; playing = { id, now }; }
+  player.play().catch(() => {});
+}
+["play", "pause", "ended"].forEach((ev) => player.addEventListener(ev, paintPlaying));
+player.addEventListener("ended", () => {   // (Play all: on to the next one in the list)
+  if (!chain || !playing) return;
+  const i = list.findIndex((r) => r.id === playing.id), nx = list.slice(i + 1).find((r) => r.plan || r.why !== "not measured yet");
+  if (!nx) return;
+  if (list.indexOf(nx) >= shown) { shown = list.indexOf(nx) + 40; render(); }
+  const li = document.querySelector(`li[data-id="${nx.id}"]`); if (li) li.scrollIntoView({ block: "center" });
+  play(nx.id, !nx.plan);
+});
+document.getElementById("l").addEventListener("click", async (e) => {
+  if (e.target.id === "more") { shown += 40; render(); return; }
+  const li = e.target.closest("li[data-id]"); if (!li) return;
+  const r = rows.find((x) => x.id === li.dataset.id);
+  if (e.target.closest("[data-play]")) { chain = false; play(r.id, !r.plan); return; }
+  if (e.target.closest("[data-now]")) { chain = false; play(r.id, true); return; }
+  const b = e.target.closest("[data-m]"); if (!b) return;
+  const mark = r.mark === b.dataset.m ? "" : b.dataset.m;
+  if (!(await send(r.id, mark))) return;
+  if (b.dataset.m === "force") { load(); return; }   // (it moves between the lists - asked again: its plan comes from the radio)
+  r.mark = mark; li.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("on", x.dataset.m === mark));
+  const vb = li.querySelector("[data-m=veto]"); if (vb) vb.textContent = mark === "veto" ? "Vetoed - undo" : "Veto";
+  setTimeout(render, 600);
+});
+document.getElementById("tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; chain = false; shown = 40; render(); } };
+document.getElementById("st").onchange = (e) => { station = e.target.value; shown = 40; render(); };
+document.getElementById("all").onclick = () => { const r = list.find((x) => x.plan || x.why !== "not measured yet"); if (!r) return;
+  chain = true; const li = document.querySelector(`li[data-id="${r.id}"]`); if (li) li.scrollIntoView({ block: "center" }); play(r.id, !r.plan); };
+async function load() {
+  const d = await (await fetch("/api/overlaps", { cache: "no-store" })).json();
+  rows = d.rows; cap = d.cap;
+  document.getElementById("like").textContent = d.like;
+  const names = [...new Set(rows.map((r) => r.station))];
+  document.getElementById("st").innerHTML = `<option value="">All stations</option>` + names.map((n) => `<option${n === station ? " selected" : ""}>${esc(n)}</option>`).join("");
+  const waiting = rows.filter((r) => r.why === "not measured yet").length;
+  const st = d.selftest;
+  document.getElementById("note").textContent = !d.on ? "It's switched off in Settings -> Station mix."
+    : st && !st.ok ? `It's not in use: this computer's ffmpeg didn't pass the join test (${st.why}) - an update of ffmpeg may fix it.`
+    : waiting ? `Still measuring ${waiting} - this page fills in as they're done.` : "";
+  render();
+  if (waiting) setTimeout(load, 15000);
+}
+load();
+</script></body></html>"""
+
+
+# ---- Jellyfin / Emby (and VLC, radio apps): /stations.m3u lists every live station - for Live TV's "M3U tuner" -
+# and /guide.xml is their timetables as an XMLTV guide, every song a programme with its artwork. Jellyfin matches a
+# station to its guide by tvg-id (the station's id), and reads tvg-logo, group-title and tvg-chno from the playlist.
+def live_stations():
+    """The live stations in the page's order: newest collection first, then the editor's order and name."""
+    items = [(s, st) for s, st in LIB.stations.items() if st["kind"] != "podcast" and not is_hidden(s, st)]
+    return sorted(items, key=lambda kv: (-(covr(kv[1]["game"]).get("year") or kv[1].get("year", 0)), shown_game(kv[1]["game"]),
+                                         ovr(kv[0]).get("order") if ovr(kv[0]).get("order") is not None else 9999, shown_name(*kv)))
+
+
+def stations_m3u(host):
+    q = lambda v: str(v).replace('"', "'").replace("\n", " ")
+    lines = ["#EXTM3U"]
+    for n, (s, st) in enumerate(live_stations(), 1):
+        name, game = shown_name(s, st), shown_game(st["game"])
+        lines.append(f'#EXTINF:-1 tvg-id="{s}" tvg-chno="{n}" tvg-name="{q(name)}" tvg-logo="http://{host}{station_art(st)}" '
+                     f'group-title="{q(game)}",{name}')
+        lines.append(f"http://{host}/listen/{s}.mp3")
+    return "\n".join(lines) + "\n"
+
+
+_GUIDE = {}
+
+
+def items_between(sch, t0, t1):
+    """(start, item) of a schedule from the one playing at t0 to the last starting before t1 - cycle by cycle."""
+    if sch.period:
+        k = int((t0 - EPOCH) // sch.period)
+    else:
+        if not sch.at(t0):   # (also works the cycles out up to t0)
+            return
+        k = max(0, bisect.bisect_right(sch.starts, t0) - 1)
+    for _ in range(100000):
+        items = sch.cycle(k)
+        if not items:
+            return
+        for start, x in items:
+            if start + x["dur"] <= t0:
+                continue
+            if start >= t1:
+                return
+            yield start, x
+        k += 1
+
+
+def guide_xml(host, hours=24):
+    """XMLTV for the next `hours` (and the last one) of every live station - songs as programmes (title, artist, album,
+    year, cover); the station's own audio between them (DJ, ads, idents) as one programme per break. Made at most once
+    every 5 minutes for the same address and span."""
+    key = (host, hours)
+    if key in _GUIDE and time.time() - _GUIDE[key][0] < 300:
+        return _GUIDE[key][1]
+    e = lambda v: html.escape(str(v), quote=True)
+    stamp = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y%m%d%H%M%S +0000")
+    now = time.time()
+    start_at, end_at = now - 3600, now + hours * 3600
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', f'<tv generator-info-name="{e(UA)}">']
+    progs = []
+    for n, (s, st) in enumerate(live_stations(), 1):
+        out.append(f'<channel id="{e(s)}"><display-name>{e(shown_name(s, st))}</display-name><display-name>{n}</display-name>'
+                   f'<icon src="http://{host}{e(station_art(st))}"/></channel>')
+        sch = schedules().get(s)
+        if not sch:
+            continue
+        brk = None   # (station audio between songs: [start, end, labels])
+
+        def flush():
+            nonlocal brk
+            if brk and brk[1] > brk[0]:
+                labels = list(dict.fromkeys(brk[2]))
+                progs.append(f'<programme start="{stamp(brk[0])}" stop="{stamp(brk[1])}" channel="{e(s)}">'
+                             f'<title>{e(" · ".join(labels))}</title><desc>{e(shown_name(s, st))}</desc>'
+                             f'<category>Radio</category><icon src="http://{host}{e(station_art(st))}"/></programme>')
+            brk = None
+        for t0, x in items_with_events(s, sch, start_at, end_at):
+            t1 = t0 + x["dur"]
+            if x["kind"] == "Event":
+                flush()
+                progs.append(f'<programme start="{stamp(t0)}" stop="{stamp(t1)}" channel="{e(s)}"><title>{e(x["title"])}</title>'
+                             f'<desc>{e(shown_name(s, st))}</desc><category>Radio</category><icon src="http://{host}{e(station_art(st))}"/></programme>')
+            elif x["kind"] == "song" and not st.get("loop"):
+                flush()
+                c = song_card(st, x, t0)
+                is_song = st["kind"] in ("gta", "shuffle")
+                title = c["title"] if is_song else x["title"]
+                desc = " · ".join(str(v) for v in (c["artist"] if is_song else None, c.get("album"), c.get("year"), shown_name(s, st)) if v)
+                art = c["art"] if c["art"].startswith("http") else f"http://{host}{c['art']}"
+                progs.append(f'<programme start="{stamp(t0)}" stop="{stamp(t1)}" channel="{e(s)}"><title>{e(title)}</title>'
+                             + (f'<sub-title>{e(c["artist"])}</sub-title>' if is_song and c.get("artist") else "")
+                             + f'<desc>{e(desc)}</desc><category>{"Music" if is_song else "Radio"}</category>'
+                             + (f'<category>{e(c["genre"])}</category>' if c.get("genre") else "")
+                             + f'<icon src="{e(art)}"/></programme>')
+            elif st.get("loop"):   # (a full broadcast: one long programme per recording)
+                flush()
+                progs.append(f'<programme start="{stamp(t0)}" stop="{stamp(t1)}" channel="{e(s)}"><title>{e(shown_name(s, st))}</title>'
+                             f'<desc>Full broadcast</desc><category>Radio</category><icon src="http://{host}{e(station_art(st))}"/></programme>')
+            else:
+                label = x["title"] if x["kind"] == "Ads" else LABELS.get(x["kind"], "On air")
+                if brk:
+                    brk[1] = t1
+                    brk[2].append(label)
+                else:
+                    brk = [t0, t1, [label]]
+        flush()
+    xml = "\n".join(out + progs + ["</tv>"]) + "\n"
+    _GUIDE.clear()
+    _GUIDE[key] = (time.time(), xml)
+    return xml
 
 
 # ---- preview pages (CACHE/preview/<name>/*.mp3): clips to listen to before they go on air, each marked
@@ -3087,7 +4147,7 @@ async def stream(writer, s, icy, why="", who=""):
     try:
         while True:
             st, sch = LIB.stations[s], schedules()[s]  # (a rescan may have changed the schedule)
-            found = sch.at(pos) if sch.ready(pos) else await asyncio.to_thread(sch.at, pos)  # (not worked out yet: aside)
+            found = on_air(s, pos, sch) if sch.ready(pos) else await asyncio.to_thread(on_air, s, pos, sch)  # (not worked out yet: aside)
             if not found:
                 await asyncio.sleep(5)
                 continue
@@ -3113,7 +4173,7 @@ async def stream(writer, s, icy, why="", who=""):
                   log(f"DEBUG {s} item={item['title'][:30]!r} kind={item['kind']} start-now={start - time.time():.1f} "
                       f"pos-now={pos - time.time():.1f} want={want:.1f} lead={lead:.2f} dur={item['dur']:.1f} stop_at={stop_at:.1f} "
                       f"real={times[-1] if n else 0:.1f} frames={n} from={i} path={os.path.basename(path)[:30]!r}")
-              title = display(st, item) if item["kind"] == "song" else last_title or st["name"]
+              title = display(st, item) if item["kind"] in ("song", "Event") else last_title or st["name"]
               blob, base, upto = b"", 0, i   # (read a few hundred frames at a time, not the whole file)
               for m in range(i, n):
                   if acc >= stop_at:
@@ -3176,6 +4236,31 @@ async def stream(writer, s, icy, why="", who=""):
         notify("listener", {"station": shown_name(s, st), "station_id": s, "change": "left", "listeners": LISTENERS[s]})
 
 
+_PREV = {}   # ((id, now) -> mp3 bytes): the last few previews - Safari asks for each one several times, in pieces
+
+
+async def send_bytes(writer, method, headers, data):
+    """MP3 bytes made here, with byte ranges - Safari's player asks for pieces and won't play without them."""
+    size = len(data)
+    start, end = 0, size - 1
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", headers.get("range", ""))
+    partial = bool(m and (m.group(1) or m.group(2)))
+    if partial:
+        if m.group(1):
+            start = int(m.group(1))
+            end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+        else:
+            start = max(0, size - int(m.group(2)))
+        if start > end:
+            writer.write(f"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{size}\r\nConnection: close\r\n\r\n".encode())
+            return
+    writer.write((f"HTTP/1.1 {'206 Partial Content' if partial else '200 OK'}\r\nContent-Type: audio/mpeg\r\n"
+                  f"Accept-Ranges: bytes\r\nContent-Length: {end - start + 1}\r\nCache-Control: no-cache\r\n"
+                  + (f"Content-Range: bytes {start}-{end}/{size}\r\n" if partial else "") + "Connection: close\r\n\r\n").encode())
+    if method != "HEAD":
+        writer.write(data[start:end + 1])
+
+
 async def send_file(writer, method, headers, path):
     """An episode as it is, with byte ranges so players can skip around in it."""
     size = os.path.getsize(path)
@@ -3226,10 +4311,18 @@ async def handle(reader, writer):
     if path in ("/", "/index.html", "/api/stations"):
         LAST_HOST["host"] = host   # (where the page is opened - webhooks' artwork links use it)
     body = b""
-    if method == "POST":  # (a settings change: small JSON)
+    if method == "POST":  # (a settings change: small JSON - a picture or your own code can be bigger)
+        limit = (12 * 1048576 if path in ("/api/brand/logo", "/api/art/station", "/api/art/collection")
+                 else 1048576 if path == "/api/custom" or path.startswith("/api/plugin/") else 65536)
         try:
-            n = min(int(headers.get("content-length", "0")), 65536)
-            body = await asyncio.wait_for(reader.readexactly(n), 15) if n else b""
+            n = int(headers.get("content-length", "0"))
+            if n > limit:
+                msg = json.dumps({"error": f"that's too big ({limit // 1048576 or 1} MB at most)"})
+                writer.write(f"HTTP/1.1 413 Payload Too Large\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{msg}".encode())
+                await writer.drain()
+                writer.close()
+                return
+            body = await asyncio.wait_for(reader.readexactly(n), 60) if n else b""
         except (ValueError, asyncio.TimeoutError, asyncio.IncompleteReadError, ConnectionError):
             writer.close()
             return
@@ -3337,7 +4430,7 @@ async def handle(reader, writer):
         elif method == "POST" and ADMIN_PASSWORD and not allowed() and (
                 path in ("/api/prefs", "/api/rebuild", "/api/scan", "/api/meta", "/api/jobs/cancel", "/api/lastfm", "/api/unlock",
                          "/api/brand/logo", "/api/overrides", "/api/art/station", "/api/art/collection", "/api/library/config",
-                         "/api/custom", "/api/webhooks", "/api/webhooks/test", "/api/restart")
+                         "/api/custom", "/api/webhooks", "/api/webhooks/test", "/api/restart", "/api/overlaps/mark", "/api/events")
                 or path.startswith(("/preview/", "/api/plugins/", "/api/plugin/"))):
             await refused()   # (settings, jobs, the Last.fm key, review marks: only with the password, when one is set)
         elif path == "/api/brand/logo" and method == "POST":   # (Settings: a new logo - {"image": data URL} - or {"reset": true})
@@ -3362,7 +4455,7 @@ async def handle(reader, writer):
             else:
                 try:
                     q = urllib.parse.parse_qs(urllib.parse.urlsplit(target).query)
-                    reply("200 OK", "application/json", json.dumps(await asyncio.to_thread(browse, q.get("path", [""])[0])))
+                    reply("200 OK", "application/json", json.dumps(await asyncio.to_thread(browse, q.get("path", [""])[0], q.get("files", [""])[0] == "1")))
                 except (ValueError, OSError) as e:
                     reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
         elif path == "/api/library/config" and method == "POST":   # (Music folders, hand-made stations: then a scan)
@@ -3389,6 +4482,51 @@ async def handle(reader, writer):
                 await refused()
             else:
                 reply("200 OK", "application/json", json.dumps({"css": custom_code("css"), "js": custom_code("js")}))
+        elif path == "/review/overlaps":   # (every DJ intro / outro going over its song, to hear and veto)
+            reply("200 OK", "text/html; charset=utf-8", OVL_PAGE.replace("__NAME__", html.escape(brand()["name"])))
+        elif path == "/api/overlaps":
+            rows = await asyncio.to_thread(ovl_rows)
+            reply("200 OK", "application/json", json.dumps({"rows": rows, "on": PREFS.get("dj_over") is not False,
+                                                            "cap": ovl_cap(), "like": brand()["words"].get("like-all", "like a real radio station"), "selftest": OVL.get("selftest"), "busy": bool(JOBS["current"] and JOBS["current"]["kind"] == "overlaps")}))
+        elif (mo := re.fullmatch(r"/api/overlaps/([0-9a-f]{12})\.mp3", path)):
+            try:
+                pk = (mo.group(1), "as=now" in urllib.parse.urlsplit(target).query)
+                if pk not in _PREV:
+                    if len(_PREV) > 12:
+                        _PREV.pop(next(iter(_PREV)))
+                    _PREV[pk] = await asyncio.to_thread(ovl_preview, *pk)
+                await send_bytes(writer, method, headers, _PREV[pk])
+            except Exception as e:
+                reply("404 Not Found", "text/plain", f"couldn't make it: {e}")
+        elif path == "/api/overlaps/mark" and method == "POST":
+            try:
+                d = json.loads(body or b"{}")
+                if d.get("id") not in _OVL_IDS:
+                    await asyncio.to_thread(ovl_rows)
+                s_, clip_, _, _ = _OVL_IDS[d["id"]]
+                rk = rel_key(clip_["path"])
+                was = OVL_MARKS.get(rk)
+                if d.get("mark") in ("good", "veto", "force"):
+                    OVL_MARKS[rk] = d["mark"]
+                else:
+                    OVL_MARKS.pop(rk, None)
+                save_ovl()
+                _PREV.clear()
+                if was != OVL_MARKS.get(rk) and {was, OVL_MARKS.get(rk)} & {"veto", "force"}:
+                    ovl_soon()   # (a veto changes that station's timetable - a little after the last one)
+                reply("200 OK", "application/json", json.dumps({"ok": True}))
+            except (ValueError, KeyError, TypeError) as e:
+                reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path == "/api/events" and method == "POST":   # (the library editor's Set times)
+            try:
+                items = (json.loads(body or b"{}") or {}).get("events")
+                reply("200 OK", "application/json", json.dumps({"events": await asyncio.to_thread(save_events, items)}))
+            except (ValueError, TypeError, AttributeError) as e:
+                reply("400 Bad Request", "application/json", json.dumps({"error": str(e)}))
+        elif path == "/api/events":
+            reply("200 OK", "application/json", json.dumps({"events": EVENTS["list"], "tz": TZ.key,
+                                                            "stations": [{"id": s, "name": shown_name(s, st), "collection": shown_game(st["game"])}
+                                                                         for s, st in live_stations()]}))
         elif path == "/api/plugins":   # (Settings -> Plugins: what's installed)
             reply("200 OK", "application/json", json.dumps(plugins_view()))
         elif path == "/api/plugins/available":   # (what the sources offer; ?refresh=1 asks them again)
@@ -3409,6 +4547,7 @@ async def handle(reader, writer):
                         raise ValueError("no such plugin")
                     PLUGSTATE["enabled"][str(d["id"])] = bool(d.get("enabled"))
                     save_plugin_state()
+                    ovl_soon()   # (a plugin's defaults can change the DJ-over plans)
                     msg = "On" if d.get("enabled") else "Off"
                 elif act == "settings":
                     save_plugin_settings(str(d.get("id") or ""), d.get("values") or {})
@@ -3666,11 +4805,15 @@ async def handle(reader, writer):
                     reply("200 OK", "image/jpeg", fh.read())
             else:
                 reply("404 Not Found", "text/plain", "not found")
-        elif path == "/stations.m3u":
-            body = "#EXTM3U\n" + "".join(f"#EXTINF:-1,{shown_name(s, st)} ({shown_game(st['game'])})\nhttp://{host}/listen/{s}.mp3\n"
-                                         for s, st in sorted(LIB.stations.items(), key=lambda kv: (shown_game(kv[1]["game"]), shown_name(*kv)))
-                                         if st["kind"] != "podcast" and not is_hidden(s, st))
-            reply("200 OK", "audio/x-mpegurl", body)
+        elif path == "/stations.m3u":   # (every live station - for VLC, radio apps, and Jellyfin / Emby's Live TV)
+            reply("200 OK", "audio/x-mpegurl", stations_m3u(host))
+        elif path == "/guide.xml":   # (what's on each station, as an XMLTV guide - Jellyfin / Emby's TV guide)
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(target).query)
+            try:
+                hours = max(1, min(48, int((q.get("hours") or ["24"])[0])))
+            except ValueError:
+                hours = 24
+            reply("200 OK", "application/xml; charset=utf-8", await asyncio.to_thread(guide_xml, host, hours))
         else:
             reply("404 Not Found", "text/plain", "not found")
         await writer.drain()
@@ -3726,7 +4869,8 @@ class JobCancelled(Exception):
 
 
 JOB_LABELS = {"rebuild": "Rebuild schedules", "scan": "Scan for new files", "mix": "Apply station mix",
-              "nightly": "Nightly scan", "startup": "Start-up scan", "meta": "Look up song info"}
+              "nightly": "Nightly scan", "startup": "Start-up scan", "meta": "Look up song info",
+              "overlaps": "Get the DJ over the music ready"}
 SCANS = {"scan", "nightly", "startup"}
 JOBS = {"current": None, "queue": [], "last": None, "seq": 0}
 _JOBS_LOCK = threading.Lock()
@@ -3850,6 +4994,7 @@ def rescan_and_warm(j):
     SCHED.update(fresh)
     GEN["n"] += 1                 # (pages playing a station reconnect to it, on the new schedule)
     BAD.clear()                   # (a file that failed may be back - or is gone from the timetables now)
+    enqueue("overlaps")           # (new intros / outros measured; lyrics found since looked at)
     log(f"library read: " + (f"{len(changed)} stations changed ({sum(1 for s in fresh if s not in old)} new)" if old
                              else f"{len(fresh)} stations (first read)"))
 
@@ -3914,7 +5059,8 @@ def meta_job(j):
 
 RUNNERS = {"rebuild": lambda j: reschedule(j, None, True, "schedules rebuilt from scratch"),
            "mix": lambda j: reschedule(j, lambda st: st["kind"] == "gta", False, "station mix applied"),
-           "scan": rescan_and_warm, "nightly": rescan_and_warm, "startup": rescan_and_warm, "meta": meta_job}
+           "scan": rescan_and_warm, "nightly": rescan_and_warm, "startup": rescan_and_warm, "meta": meta_job,
+           "overlaps": overlaps_job}
 
 
 def warm():
@@ -3953,6 +5099,8 @@ async def first_scan(had_list):
     finally:
         LIB.scanning = False
     await prepare()
+    if not had_list:
+        enqueue("overlaps")   # (a new radio: the DJ-over join test and measuring - once the clips are converted)
 
 
 async def main():
@@ -3961,6 +5109,8 @@ async def main():
     LOOP = asyncio.get_running_loop()
     threading.Thread(target=job_worker, daemon=True).start()
     threading.Thread(target=song_watch, daemon=True).start()
+    threading.Thread(target=ovl_warm, daemon=True).start()
+    threading.Thread(target=prepare_events, daemon=True).start()
     await asyncio.to_thread(load_server_plugins)
     # (up at once from the station list saved by the last scan - reading the NAS through Docker can take
     # minutes, and the page used to wait for it - then the NAS is read in the background for changes)
@@ -3975,6 +5125,7 @@ async def main():
     asyncio.create_task(INFO.run())
     if saved:
         asyncio.create_task(warm_up())   # (with no saved list it starts once the first scan is done)
+        enqueue("overlaps")              # (anything new to measure - quick when there's nothing)
     server = await asyncio.start_server(handle, "0.0.0.0", PORT)
     log(f"Wavelength {VERSION} as \"{brand()['name']}\" on port {PORT} (time zone {TZ.key})" + (" - settings need the password" if ADMIN_PASSWORD else ""))
     async with server:
