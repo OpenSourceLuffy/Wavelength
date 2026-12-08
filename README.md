@@ -2,7 +2,7 @@
 
 Your own radio stations, live, from your own music folder - always on air, like a real station, and the way
 [ErsatzTV](https://ersatztv.org) runs TV channels. It started as a way to listen to the GTA games' radio stations,
-and still does that best (see [GTA mode](#gta-mode)), but any music works: a station per folder, a collection of
+and still does that best with the [GTA mode plugin](#gta-mode), but any music works: a station per folder, a collection of
 stations per folder above them.
 
 - **Every station is always "on".** Each one follows a schedule worked out from a fixed start (1 January 2026), so
@@ -21,6 +21,17 @@ stations per folder above them.
 
 No music, logos or game audio come with this project - you bring your own (see
 [Your music library](#your-music-library)).
+
+<p align="center">
+  <img src="docs/phone-home.png" width="250" alt="The home page on a phone: a shelf of stations per collection, with the mini player">
+  <img src="docs/phone-now-playing.png" width="250" alt="Now Playing on a phone: the song's cover, title, artist, album and the station">
+  <img src="docs/phone-settings.png" width="250" alt="Settings on a phone: the radio's name and logo, and its themes">
+</p>
+<p align="center">
+  <img src="docs/desktop-home.png" width="760" alt="The home page on a computer, in the dark theme">
+</p>
+
+<sub>Screenshots from a made-up demo library: the stations, artists and covers aren't real.</sub>
 
 ## Installing
 
@@ -187,21 +198,51 @@ On a Mac or Windows, Docker (option 1) is the easiest way to have it start by it
   and CarPlay controls.
 - **Other players:** `http://<this computer>:8781/stations.m3u` is a playlist of every live station for VLC or any
   internet-radio app; each station is also at `/listen/<station>.mp3` (with song titles for players that ask).
+- **Jellyfin or Emby:** see [below](#jellyfin-and-emby). The stations show up under Live TV, with a guide of what
+  each one plays.
 - **Away from home:** put the computer and your phone on [Tailscale](https://tailscale.com) (or any VPN) and open
   the page at the computer's Tailscale address. Don't open the port to the whole internet: anyone who can reach the
   page can listen, and - unless you set `ADMIN_PASSWORD` - change its settings too.
 
-### Your radio: name, logo and GTA mode
+### Jellyfin and Emby
+
+Wavelength's stations can be Live TV channels in [Jellyfin](https://jellyfin.org) (or Emby), with a TV guide that
+shows each station's songs: the timetables are worked out ahead, so the guide knows what plays when.
+
+1. **Dashboard → Live TV → Tuner Devices → Add → M3U Tuner**, with the address
+   `http://<radio address>:8781/stations.m3u`.
+2. **Dashboard → Live TV → TV Guide Data Providers → Add → XMLTV**, with the address
+   `http://<radio address>:8781/guide.xml`.
+3. **Refresh Guide**, under Dashboard → Scheduled Tasks, or wait for Jellyfin to do it.
+
+**The playlist** gives each station:
+
+- its logo;
+- its collection as the channel group;
+- a channel number, in the page's order;
+- a fixed ID, which Jellyfin matches with the guide.
+
+**The guide** has the next 24 hours (`/guide.xml?hours=48` for up to 48). Each song is a programme, with its artist,
+album, year and cover. The station audio between songs (DJ, ads, idents) is one programme per break.
+
+**Things to know:**
+
+- Use an address Jellyfin itself can reach. The stream links in the playlist are made from the address it's fetched
+  with. When both run in the same Docker Compose setup, that's `http://wavelength:8781`.
+- Jellyfin plays the station through its own server, so the radio's log and webhooks see Jellyfin, not the device.
+- Jellyfin lists the stations as TV channels: it doesn't read a "radio" marker from a playlist.
+
+Tested with Jellyfin 12.4: the channels, their logos and the guide's songs show up, and the stations play.
+
+### Your radio: name and logo
 
 In the page's **Settings → Your radio**:
 
 - **Name** - shown at the top, on the lock screen and as the Home Screen app's name. Empty: the default
-  ("Wavelength", or "GTA Radio" in GTA mode).
+  ("Wavelength", or a plugin's - "GTA Radio" with the GTA mode plugin).
 - **Logo** - upload any picture (PNG, JPG or WebP; it's cropped to a square) and it becomes the app's icon in every
   size. **Use the default** goes back. On an iPhone, add the app to the Home Screen again to see a new icon.
-- **GTA mode** - see below.
-
-All three are saved on the radio, so every device sees them, and need the password if you've set `ADMIN_PASSWORD`.
+Both are saved on the radio, so every device sees them, and need the password if you've set `ADMIN_PASSWORD`.
 
 ### Editing your library
 
@@ -240,6 +281,56 @@ After either, the library is read again (a minute or two on a big one); the page
 computer can be browsed or read. In Docker it's `/media`: mount what you want under it, e.g. add
 `- "/nas/More Music:/media/more"` to the Compose file's `volumes` (or `-v "/nas/More Music:/media/more"` to
 `docker run`). Without Docker, set `MEDIA_ROOTS` to the folders (separated by `:`, or `;` on Windows).
+
+### The DJ over the music
+
+A DJ intro made for one song can talk over that song's opening, and its outro over the ending, like a real radio
+station. Song-specific clips come from:
+
+- **A station folder's** `Station Audio & Extras/Song Intros & Outros/`.
+- **A hand-made station's** "Song Intros & Outros" folder, set in the library editor.
+
+They're matched to their song by file name:
+
+- `Intro - Artist - Title.mp3` or `Outro - Artist - Title.mp3`;
+- `DJ Intro - …` also works, as does a station name in front (`Station - DJ Outro - …`);
+- a number at the end is fine (`… 01.mp3`).
+
+How the DJ is timed:
+
+- **The intro** ends before the singing starts. The radio knows when that is from the song's timed lyrics
+  ([LRCLIB](https://lrclib.net)), when they're for the same version of the song. Lyrics for another version (the
+  album's, when yours is a radio edit) only ever make the DJ stop sooner. With no lyrics at all, the DJ talks over
+  at most the first few seconds: **Settings → Station mix → Without timed lyrics** sets how many, from 4 to 12
+  (6 by default, 10 with the GTA mode plugin).
+- **The outro** comes in after the last line of the song. Without timed lyrics, it goes over the song's fade, or
+  its last 3 seconds.
+
+Some clips stay before / after their song:
+
+- Clips that already have music in them (the radio listens for bass under the voice).
+- Clips for songs whose singing starts right away, or goes on to the very end.
+
+**Listen and veto**: **Settings → Station mix → Listen and veto → Review** opens `/review/overlaps`, with how
+many are left to hear. Each pairing can be played overlapped, or **As it is now**.
+
+- **Veto** puts one back to before / after its song.
+- **Overlap anyway** overlaps a clip the radio set aside for having music in it, when it's really just a voice.
+
+A station's timetable changes about 20 seconds after such a change. The **DJ over the music** switch turns it all
+off.
+
+**How it's done**: only the overlap is mixed (with ffmpeg), once, and kept in `cache/overlap/`: about 260 KB per
+pairing, at most 2,500 songs' worth (the oldest are cleared out). The rest of each song streams from its own file
+as always, and joins back without a click.
+
+- **Every join is checked** after it's made, by decoding it and comparing it with the song. A pairing that doesn't
+  line up plays before / after its song instead.
+- **A short join test** runs once for each ffmpeg version, because the joins depend on how ffmpeg's MP3 encoder
+  behaves. If it fails, the DJ stays before / after songs, and the log and the review page say why. Updating ffmpeg
+  usually fixes it.
+
+Only MP3 stations at 32, 44.1 or 48 kHz get the overlap; others keep the DJ before / after.
 
 ### Themes, custom code and webhooks
 
@@ -281,9 +372,17 @@ There are two kinds of plugin part:
 
 #### GTA mode
 
-For a library of GTA radio stations: the GTA games' own themes (and "Match the Game"), GTA VI and GTA V first with
-the older games under **Classics**, GTA wording, and the GTA icon and name unless you've set your own. Off, every
-collection gets its own shelf, newest first.
+A plugin, for a library of GTA radio stations: **Settings → Plugins → Available → GTA mode**. It brings:
+
+- the GTA games' own themes, and **Match the Game**;
+- GTA VI and GTA V first, with the older games under **Classics**;
+- GTA wording;
+- "GTA Radio" as the name, unless you've set your own;
+- the DJ talking up to 10 s over songs.
+
+The GTA logo isn't included; upload your own in **Settings → Your radio**. Without the plugin, every collection gets
+its own shelf, newest first. A radio that had GTA mode switched on before it became a plugin offers to install it,
+in Settings.
 
 ### Settings
 
@@ -335,11 +434,31 @@ Each station is played according to what's in its folder:
 | one file | a full broadcast (the older games' stations), looped on the clock. |
 | anything else | its files in order. |
 
-- **Night versions:** any clip with `(Night)` in its name plays only from 20:00 to 06:00; the others by day.
+- **Times of day:**
+  - A Time of Day clip plays in its part of the day: `(Morning)`, `(Afternoon)`, `(Evening)` or `(Night)` in its
+    name.
+  - Any clip with `(Night)` in its name (idents, DJ talk and so on) plays only from night until morning; the others
+    by day.
+  - The parts start at 06:00, 12:00, 17:00 and 20:00 (radio time). Change them in **Settings → Station mix → Times
+    of day**, then **Apply**.
 - **Silence** at the start or end of a rip is measured once and skipped, so there's no dead air between tracks.
 - **Mixes:** files named `... [stem N].mp3` are skipped; the full mix plays.
 - **New or changed files:** Settings → **Scan for new files** (or the nightly scan, if switched on). Only stations
   that changed get new schedules.
+
+### Set times
+
+To play something at an exact time - the news on the hour, a show at 3 pm, a message on New Year's Eve - open
+**Settings → Library → Set times → Add a set time**. Each set time has:
+
+- **a clip:** any MP3 in the music folders or `MEDIA_ROOTS`;
+- **a time:** in the radio's time zone, to the second;
+- **when it repeats:** every day, chosen days, or once on a date;
+- **the stations:** all of them, or the ones you pick.
+
+At that moment it cuts in, whatever is playing, like a station going to the news. Afterwards the station carries on
+where its timetable is by then; the timetables themselves don't change. It shows as what's playing, under its
+name, and in the [TV guide](#jellyfin-and-emby).
 
 ### Song info, covers and lyrics
 
@@ -400,6 +519,7 @@ The page and API:
 | `/api/library` | the library editor's view: every collection and station, hidden ones too, with what's been changed |
 | `/api/overrides` | the editor's changes, kept apart from the music folder (GET / POST): `{"stations": {"<id>": {"name", "kind", "genre", "order", "hidden"}}, "collections": {"<folder name>": {"name", "year", "hidden"}}}` - `""` / `null` / `false` puts one back. A station's id is in its link |
 | `/api/art/station`, `/api/art/collection` | a logo from the editor (POST `{"id"` or `"collection", "image": "<data URL>"}`, or `"reset": true`) |
+| `/review/overlaps`, `/api/overlaps` | the DJ-over-the-music pairings; `/api/overlaps/<id>.mp3` is a preview (`?as=now` for how it is without the overlap); POST `/api/overlaps/mark` `{"id", "mark": "good" \| "veto" \| ""}` |
 | `/api/plugins` | installed plugins; `/api/plugins/available` lists what the sources offer; POST `/api/plugins/install`, `uninstall`, `enable`, `settings` and `sources` change them; POST `/api/restart` restarts the radio |
 | `/api/plugin/<id>/…` | a server plugin's own routes |
 | `/custom.css`, `/custom.js` | your own CSS / JavaScript; `/api/custom` reads and saves them (GET / POST `{"css", "js"}`) |
@@ -415,12 +535,17 @@ Each release is a Docker image built by GitHub Actions (`.github/workflows/docke
    git tag v1.1.0
    git push origin v1.1.0
    ```
-3. The workflow checks the tag matches `VERSION`, then publishes `ghcr.io/opensourceluffy/wavelength` as `1.1.0`,
+3. The workflow checks the tag matches `VERSION`, builds the image and runs `tests/smoke.sh` on it - a small made-up
+   library, then the page, the API, a stream, the playlist, the TV guide and the DJ-over join test; nothing is
+   published if it fails. It then publishes `ghcr.io/opensourceluffy/wavelength` as `1.1.0`,
    `1.1`, `1` and `latest` (Actions tab → "Publish the Docker image" shows progress).
 
 The first time: on GitHub, open your profile → **Packages** → `wavelength` → Package settings, and set its visibility to
 **Public** so people can pull it without signing in (a package from a private repository starts private). "Run
 workflow" on the Actions page publishes the current code as `edge`, for testing.
+
+`sh tests/smoke.sh <image>` runs the same smoke test on your own computer (it needs Docker), e.g. after
+`docker build -t wavelength:test .`.
 
 ## License
 
