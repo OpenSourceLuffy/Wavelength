@@ -196,6 +196,9 @@ On a Mac or Windows, Docker (option 1) is the easiest way to have it start by it
 
 - **On your phone:** open the page and use Share → **Add to Home Screen** - it then runs as an app, with lock-screen
   and CarPlay controls.
+- **Pause** a station and Play carries on from where you paused, like a paused TV channel - the radio works out what
+  the station played then from its schedule, so nothing is recorded while you're away. Now Playing shows how far
+  behind live you are; **Go live** catches up. (Up to a week behind; another station starts at its live moment.)
 - **Other players:** `http://<this computer>:8781/stations.m3u` is a playlist of every live station for VLC or any
   internet-radio app; each station is also at `/listen/<station>.mp3` (with song titles for players that ask).
 - **Jellyfin or Emby:** see [below](#jellyfin-and-emby). The stations show up under Live TV, with a guide of what
