@@ -278,10 +278,125 @@ def frame_index(path):
     return idx
 
 
+# The music's bytes, in 256 KB pieces (about 6 s of a song) kept in memory and shared by every listener: a piece
+# is read from the NAS once however many players want it (several at once crawled - 20-30 s for 240 KB, 2026-12-11),
+# the next piece is fetched while this one plays (one such read at a time, so a slow NAS isn't asked for more), and a
+# paused station's spot is kept ready (warm_at) so Play starts from memory. (1 MB pieces made the first sound wait
+# for a whole megabyte - nothing at all for 15 s on a slow link.)
+_BLOCK = 256 << 10
+_BLOCKS_MAX = 160 << 20
+_BLOCKS = {}            # (path, size, mtime, k) -> bytes, most recently used last
+_BLOCKS_SIZE = [0]
+_BLOCKS_WAIT = {}       # key -> threading.Event: being read now
+_BLOCKS_LOCK = threading.Lock()
+_STATS = {}             # path -> (when, (size, mtime)) - a stat on the NAS isn't free either
+
+
+def _ident(path):
+    now = time.time()
+    got = _STATS.get(path)
+    if got and now - got[0] < 300:
+        return got[1]
+    st = os.stat(path)
+    _STATS[path] = (now, (st.st_size, int(st.st_mtime)))
+    if len(_STATS) > 20000:
+        _STATS.clear()
+    return _STATS[path][1]
+
+
+def _block(path, ident, k):
+    key = (path, ident, k)
+    with _BLOCKS_LOCK:
+        data = _BLOCKS.get(key)
+        if data is not None:
+            _BLOCKS[key] = _BLOCKS.pop(key)
+            return data
+        ev = _BLOCKS_WAIT.get(key)
+        mine = ev is None
+        if mine:
+            ev = _BLOCKS_WAIT[key] = threading.Event()
+    if not mine:   # (another player is reading this piece: wait for it rather than read it again)
+        ev.wait(90)
+        with _BLOCKS_LOCK:
+            data = _BLOCKS.get(key)
+        if data is not None:
+            return data
+        mine = False
+    try:
+        with open(path, "rb") as f:
+            f.seek(k * _BLOCK)
+            data = f.read(_BLOCK)
+        with _BLOCKS_LOCK:
+            if key not in _BLOCKS:
+                _BLOCKS[key] = data
+                _BLOCKS_SIZE[0] += len(data)
+                while _BLOCKS_SIZE[0] > _BLOCKS_MAX and len(_BLOCKS) > 1:
+                    _BLOCKS_SIZE[0] -= len(_BLOCKS.pop(next(iter(_BLOCKS))))
+        return data
+    finally:
+        if mine:
+            with _BLOCKS_LOCK:
+                _BLOCKS_WAIT.pop(key, None)
+            ev.set()
+
+
+_PREFETCHING = threading.Lock()   # (one read ahead at a time for the whole radio)
+
+
+def _prefetch(path, ident, k):
+    with _BLOCKS_LOCK:
+        if (path, ident, k) in _BLOCKS or (path, ident, k) in _BLOCKS_WAIT:
+            return
+    if k * _BLOCK >= ident[0] or not _PREFETCHING.acquire(blocking=False):
+        return
+
+    def fetch():
+        try:
+            with contextlib.suppress(OSError):
+                _block(path, ident, k)
+        finally:
+            _PREFETCHING.release()
+    threading.Thread(target=fetch, daemon=True).start()
+
+
 def read_range(path, a, b):
-    with open(path, "rb") as f:
-        f.seek(a)
-        return f.read(b - a)
+    """Bytes a..b of a file, from the shared cache (read in 1 MB pieces); the piece after them is fetched aside."""
+    if b <= a:
+        return b""
+    ident = _ident(path)
+    first, last = a // _BLOCK, (b - 1) // _BLOCK
+    out = b"".join(_block(path, ident, k) for k in range(first, last + 1))
+    _prefetch(path, ident, last + 1)
+    return out[a - first * _BLOCK:b - first * _BLOCK]
+
+
+_WARMING = threading.Lock()
+
+
+def warm_at(s, t, secs=20):
+    """Read what station s plays from moment t into the cache (a paused station: Play then starts from memory).
+    One at a time - the page asks every 15 s while paused, and a slow NAS mustn't pile them up."""
+    if not _WARMING.acquire(blocking=False):
+        return
+    try:
+        _warm_at(s, t, secs)
+    finally:
+        _WARMING.release()
+
+
+def _warm_at(s, t, secs):
+    with contextlib.suppress(Exception):
+        start, x = on_air(s, t)
+        for item, path, seg_from, seg_len in plan_slot(LIB.stations[s], x, start):
+            if seg_from + seg_len <= t:
+                continue
+            if seg_from > t + secs:
+                break
+            starts, ends, times = frame_index(path)
+            i = bisect.bisect_right(times, max(0.0, t - seg_from) + item.get("lead", 0.0))
+            j = bisect.bisect_right(times, max(0.0, t - seg_from) + item.get("lead", 0.0) + secs)
+            if i < len(starts):
+                read_range(path, starts[i], ends[min(len(ends) - 1, j)])
 
 
 # --- the library --------------------------------------------------------------------------
@@ -2968,12 +3083,18 @@ def episodes(s):
     return out
 
 
-def station_detail(s, host):
+def station_detail(s, host, delay=0.0):
+    """A station's Now Playing, Up Next and Recently Played - at the live moment, or `delay` seconds ago for a
+    listener who paused and played on from there."""
     st = LIB.stations[s]
-    t = time.time()
+    now = time.time()
+    t = now - delay
     past, future = schedules()[s].songs_around(t) if st["kind"] in ("gta", "shuffle") else ([], [])
-    return dict(station_summary(s, host), server_time=t,
-                recent=[song_card(st, x, s0) for s0, x in past], next=[song_card(st, x, s0) for s0, x in future])
+    d = dict(station_summary(s, host), server_time=now, delay=round(delay, 1),
+             recent=[song_card(st, x, s0) for s0, x in past], next=[song_card(st, x, s0) for s0, x in future])
+    if delay:
+        d["now"] = now_playing(s, t)
+    return d
 
 
 # A file that can't be read when its turn comes (deleted, renamed, the NAS out): the slot it had is filled from the
@@ -4133,17 +4254,64 @@ document.getElementById("all").onclick = () => {{ chain = true; const first = it
 </script></body></html>'''
 
 
-async def stream(writer, s, icy, why="", who=""):
+MAX_DELAY = 7 * 86400   # (how far behind the live moment a paused listener can carry on from: a week)
+# A paused player's moment, by its stream's id: when the phone wakes the paused player (Play on the lock screen - a
+# new stream can't start there) and it asks for its stream again, it gets the station from that moment.
+RESUME = {}             # stream id -> {"at": moment, "used": when it was first asked for again}
+PAGE_STREAMS = {}       # page id -> (stream id, {writers}) of its newest stream: one for an older stream id is closed (iOS
+                        # kept up to 6 open) - but not Safari's own extra requests for the same stream, which it needs
+                        # (closing those made it retry and give up: nothing played, 2026-12-11 12:43)
+
+
+def resume_for(sid):
+    r = RESUME.get(sid)
+    if not r:
+        return None
+    if r.get("used") and time.time() - r["used"] > 15:   # (asked for again within 15 s - Safari asks twice - then done)
+        RESUME.pop(sid, None)
+        return None
+    r.setdefault("used", time.time())
+    return r["at"]
+
+
+def delay_arg(q):
+    """?delay=<seconds>: a listener who paused and played on from there - the station as it was that long ago."""
+    try:
+        d = float(q.get("delay", 0))
+    except (TypeError, ValueError):
+        return 0.0
+    return min(MAX_DELAY, max(0.0, d)) if d == d else 0.0   # (d == d: not NaN)
+
+
+def behind_text(delay):
+    return f"{delay / 3600:.1f} h" if delay >= 3600 else f"{delay / 60:.0f} min" if delay >= 90 else f"{delay:.0f} s"
+
+
+async def stream(writer, s, icy, why="", who="", delay=0.0, page="", sid=""):
     st = LIB.stations[s]
+    if page:
+        old = PAGE_STREAMS.get(page)
+        if old is not None and old[0] != sid:
+            for w in old[1]:
+                with contextlib.suppress(Exception):
+                    w.close()   # (this page's earlier stream - it has moved on)
+            old = None
+        if old is None:
+            old = PAGE_STREAMS[page] = (sid, set())
+        old[1].add(writer)
     sch = schedules()[s]
     LISTENERS[s] = LISTENERS.get(s, 0) + 1
     INFO.wanted.add(s)  # (its songs' info is looked up first)
     # (why: the page says why it reconnected - "drift 0.93", "waited 6 s", "error"... - so a stutter can be traced)
-    log(f"{st['name']}: listener joined ({LISTENERS[s]} now)" + (f" - {who}" if who else "") + (f" - reconnected: {why[:40]}" if why else ""))
+    log(f"{st['name']}: listener joined ({LISTENERS[s]} now)" + (f" - {who}" if who else "")
+        + (f" - {behind_text(delay)} behind live" if delay else "") + (f" - reconnected: {why[:40]}" if why else ""))
     notify("listener", {"station": shown_name(s, st), "station_id": s, "change": "joined", "listeners": LISTENERS[s], "who": who, "reconnect": why or None})
     meta_every, since_meta, last_title = 16000, 0, None
     behind_said = 0.0
-    pos = time.time()  # the schedule time of the audio sent so far
+
+    def clock():   # (the station's time for this listener: the live moment, or as long ago as they paused for)
+        return time.time() - delay
+    pos = clock()  # the schedule time of the audio sent so far
     try:
         while True:
             st, sch = LIB.stations[s], schedules()[s]  # (a rescan may have changed the schedule)
@@ -4170,8 +4338,8 @@ async def stream(writer, s, icy, why="", who=""):
               acc = times[i - 1] if i else 0.0
               pos = seg_from + acc - lead
               if os.environ.get("RADIO_DEBUG"):
-                  log(f"DEBUG {s} item={item['title'][:30]!r} kind={item['kind']} start-now={start - time.time():.1f} "
-                      f"pos-now={pos - time.time():.1f} want={want:.1f} lead={lead:.2f} dur={item['dur']:.1f} stop_at={stop_at:.1f} "
+                  log(f"DEBUG {s} item={item['title'][:30]!r} kind={item['kind']} start-now={start - clock():.1f} "
+                      f"pos-now={pos - clock():.1f} want={want:.1f} lead={lead:.2f} dur={item['dur']:.1f} stop_at={stop_at:.1f} "
                       f"real={times[-1] if n else 0:.1f} frames={n} from={i} path={os.path.basename(path)[:30]!r}")
               title = display(st, item) if item["kind"] in ("song", "Event") else last_title or st["name"]
               blob, base, upto = b"", 0, i   # (read a few hundred frames at a time, not the whole file)
@@ -4212,16 +4380,16 @@ async def stream(writer, s, icy, why="", who=""):
                   else:
                       writer.write(chunk)
                   pos += sec
-                  ahead = pos - time.time() - BUFFER
-                  if pos < time.time() - 1 and time.time() - behind_said > 30:   # (the listener's head start is gone)
+                  ahead = pos - clock() - BUFFER
+                  if pos < clock() - 1 and time.time() - behind_said > 30:   # (the listener's head start is gone)
                       behind_said = time.time()
-                      log(f"{st['name']}: stream behind the clock by {time.time() - pos:.1f} s")
+                      log(f"{st['name']}: stream behind the clock by {clock() - pos:.1f} s")
                   if ahead > 0.25:
                       await asyncio.wait_for(writer.drain(), 30)   # (a player that stops reading for 30 s has gone)
                       await asyncio.sleep(ahead)
               await asyncio.wait_for(writer.drain(), 30)
               if os.environ.get("RADIO_DEBUG"):
-                  log(f"DEBUG {s} done item={item['title'][:30]!r} pos-end={pos - end:.2f} pos-now={pos - time.time():.1f}")
+                  log(f"DEBUG {s} done item={item['title'][:30]!r} pos-end={pos - end:.2f} pos-now={pos - clock():.1f}")
               pos = max(pos, seg_from + seg_len + 1e-6)   # (on to the next part at its own time - see below)
             # On to the next track at the schedule's own time for it. (The position counted from the frames can
             # land a hair before `end` - rounding - and asking the schedule for that moment gave the same track
@@ -4231,6 +4399,10 @@ async def stream(writer, s, icy, why="", who=""):
     except (ConnectionError, asyncio.CancelledError, asyncio.TimeoutError, OSError):
         pass
     finally:
+        if page and page in PAGE_STREAMS:
+            PAGE_STREAMS[page][1].discard(writer)
+            if not PAGE_STREAMS[page][1]:
+                PAGE_STREAMS.pop(page, None)
         LISTENERS[s] -= 1
         log(f"{st['name']}: listener left ({LISTENERS[s]} now)")
         notify("listener", {"station": shown_name(s, st), "station_id": s, "change": "left", "listeners": LISTENERS[s]})
@@ -4361,7 +4533,12 @@ async def handle(reader, writer):
             if method != "HEAD":
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(target).query).items()}
                 peer = (writer.get_extra_info("peername") or ("",))[0]
-                await stream(writer, s, icy, re.sub(r"[^\w .:-]", "", q.get("why", "")), who_listens(headers, q, peer))
+                delay, why = delay_arg(q), re.sub(r"[^\w .:-]", "", q.get("why", ""))
+                at = resume_for(q.get("t", ""))
+                if at is not None:   # (the paused player asking again: on from the moment it paused at)
+                    delay, why = min(MAX_DELAY, max(0.0, time.time() - at)), (why + " resumed").strip()
+                await stream(writer, s, icy, why, who_listens(headers, q, peer), delay, re.sub(r"[^\w-]", "", q.get("page", ""))[:40],
+                             q.get("t", "")[:40])
         elif path in ("/", "/index.html"):
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "index.html"), "rb") as f:
                 page = f.read().decode("utf-8")
@@ -4777,9 +4954,23 @@ async def handle(reader, writer):
         elif (m4 := re.fullmatch(r"/art/host/([0-9a-f]{16}\.jpg)", path)) and os.path.isfile(os.path.join(ART_HOSTS, m4.group(1))):
             with open(os.path.join(ART_HOSTS, m4.group(1)), "rb") as fh:   # (a photo - not send_file, which is for audio)
                 reply("200 OK", "image/jpeg", fh.read())
+        elif path == "/api/paused" and method == "POST":   # (a live station paused: {sid, at} - see RESUME)
+            with contextlib.suppress(ValueError, TypeError, AttributeError):
+                d = json.loads(body or b"{}")
+                sid, at = str(d.get("sid", ""))[:40], float(d.get("at"))
+                if sid and time.time() - MAX_DELAY < at <= time.time() + 5:
+                    RESUME[sid] = {"at": at}
+                    while len(RESUME) > 2000:
+                        RESUME.pop(next(iter(RESUME)))
+                    if d.get("slug") in LIB.stations:
+                        asyncio.get_running_loop().run_in_executor(None, warm_at, d["slug"], at)
+            reply("204 No Content", "text/plain", b"")
         elif re.fullmatch(r"/api/station/[a-z0-9-]+", path) and path.rsplit("/", 1)[1] in LIB.stations \
                 and LIB.stations[path.rsplit("/", 1)[1]]["kind"] != "podcast":
-            d = await asyncio.to_thread(station_detail, path.rsplit("/", 1)[1], host)  # (may need working out)
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(target).query).items()}
+            d = await asyncio.to_thread(station_detail, path.rsplit("/", 1)[1], host, delay_arg(q))  # (may need working out)
+            if d.get("delay"):   # (paused, or behind live: keep that spot's audio ready in memory)
+                asyncio.get_running_loop().run_in_executor(None, warm_at, path.rsplit("/", 1)[1], time.time() - d["delay"])
             reply("200 OK", "application/json", json.dumps(d))
         elif m2 := re.fullmatch(r"/art/station/([a-z0-9-]+)\.(jpg|png|webp|svg)", path):
             st = LIB.stations.get(m2.group(1))

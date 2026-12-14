@@ -11,6 +11,12 @@ The first release - as **Wavelength**: any music, your own name and logo; the **
 - Station audio between songs - idents, DJ chatter, each song's own DJ intro and outro, ad breaks with commercials
   and news, talk segments, time-of-day and night-time lines - with Off / Less / Normal / More in Settings.
 - Talk stations, full looping broadcasts for the older games, and podcasts on demand.
+- **Pause and carry on from there:** pausing a station remembers the moment you were hearing, and Play picks it up
+  from that moment (up to a week later, after a reload too) - worked out from the schedule, so nothing is recorded
+  meanwhile. Now Playing shows how far behind live you are, with **Go live** to catch up.
+- A shared cache of the music in memory (160 MB): each piece of a file is read from the NAS once however many
+  players want it, the next piece is fetched while this one plays, and a paused station's spot is kept ready so
+  Play starts at once. A page's older streams are closed when it starts a new one.
 - An Apple Music-style page: shelves per game, Now Playing with cover, album, year, lyrics, Up Next and Recently
   Played, lock-screen and CarPlay controls, favorites, game and station themes. Add it to an iPhone's Home Screen.
 - Song info, covers and lyrics from Apple, Deezer, MusicBrainz, LRCLIB and (with a key) Last.fm, kept in the cache;

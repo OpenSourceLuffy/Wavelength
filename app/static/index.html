@@ -242,8 +242,13 @@ h2 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
 .np .station { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .np .station img { width: 34px; height: 34px; border-radius: 7px; object-fit: cover; background: #333; }
 .np .station .s1 { font-weight: 700; font-size: 15px; }
-.np .station .s2 { font-size: 12px; opacity: .75; display: flex; align-items: center; gap: 6px; }
+.np .station .s2 { font-size: 12px; opacity: .75; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; height: 18px; }
+.np .station > div { min-width: 0; }   /* (the badge and Go live stay on one line - the game's name gives way, "GTA…") */
+#npGame { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .livebadge { background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: .04em; }
+.livebadge.behind { background: rgba(127, 127, 127, .35); }
+.golive { background: var(--accent); color: #fff; border: 0; font: inherit; font-size: 11px; font-weight: 700; padding: 3px 9px;
+  border-radius: 999px; margin-right: 6px; cursor: pointer; white-space: nowrap; }
 .np .done { border: 0; background: rgba(255, 255, 255, .18); color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 999px; cursor: pointer; }
 .np .big { width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, .55); background: #222; transition: transform .35s ease; }
 .np .big img { width: 100%; height: 100%; object-fit: cover; }
@@ -565,7 +570,7 @@ header { position: relative; }
   <div class="inner">
     <div class="top">
       <div class="station"><img id="npLogo" alt=""><div><div class="s1" id="npStation"></div>
-        <div class="s2"><span class="livebadge" id="npLive">LIVE</span><span id="npGame"></span></div></div></div>
+        <div class="s2"><span class="livebadge" id="npLive">LIVE</span><button class="golive" id="npGoLive" hidden>Go live</button><span id="npGame"></span></div></div></div>
       <button class="np-fav" id="npFav" aria-label="Add to favorites"></button>
       <button class="done" id="npDone">Done</button>
     </div>
@@ -1351,7 +1356,39 @@ async function loadStations() {
 //  how far the player has really got - it lags the radio's clock by the start-up wait and any hiccups since, which
 //  is what put the lyrics ahead of the singing)
 let streamAt = null;
+// (pause and play on from there, like a TV guide channel in Jellyfin: a paused station remembers the moment you were
+//  hearing (current.heard), and Play asks the radio for the station as it was then - it works out any past moment
+//  from its schedules, so nothing is recorded while you're away. You stay that far behind (current.delay) until
+//  Go live, or another station.)
+const LIVE_SLACK = 5;   // (less behind than this counts as live)
+const PAGE_ID = Math.random().toString(36).slice(2, 10);   // (the radio closes this page's older streams when it starts a new one)
+// (where the player is on the station's clock: its stream's start plus how far it has played - or the last moment it
+//  was seen playing, when the player has been emptied or reset)
+function livePoint() {
+  if (streamAt !== null && audio.getAttribute("src") && audio.currentTime > 0) return streamAt + audio.currentTime;
+  return current.lastHeard || (streamAt !== null ? streamAt : now());
+}
+// (paused - by the button, the lock screen, a call or a stall: remember the moment, and tell the radio, so the paused
+//  player asking for its stream again (Play on the lock screen) gets the station from that moment)
+function markPaused() {
+  if (!current || current.type !== "live") return;
+  current.heard = livePoint(); current.c0 = audio.currentTime || 0; remember();
+  try {
+    navigator.sendBeacon("/api/paused", new Blob([JSON.stringify({ sid: current.sid, at: current.heard, slug: current.slug })], { type: "application/json" }));
+  } catch (e) {}
+}
+function behindLive() {
+  if (!current || current.type !== "live") return 0;
+  const b = playing ? current.delay || 0 : now() - heardNow();   // (paused: from the moment it stopped)
+  return b >= LIVE_SLACK ? b : 0;
+}
+function behindText(b) {
+  const h = Math.floor(b / 3600), m = Math.round((b % 3600) / 60);
+  return b >= 3600 ? (m ? `${h} h ${m} min` : `${h} h`) : b >= 90 ? `${Math.round(b / 60)} min` : `${Math.round(b)} s`;
+}
+function goLive() { if (current && current.type === "live") { note("go live"); playLive(current.slug, current.from); } }
 function heardNow() {
+  if (current && current.type === "live" && !playing) return current.heard || livePoint();   // (paused: where you stopped)
   if (!current || current.type !== "live" || streamAt === null) return now();
   const t = audio.currentTime || 0;
   return streamAt + t;
@@ -1361,19 +1398,25 @@ const playerLog = [];
 function note(msg) {
   const d = new Date();
   playerLog.push(`${d.toLocaleTimeString([], { hour12: false })} ${msg}`);
-  if (playerLog.length > 40) playerLog.shift();
+  if (playerLog.length > 80) playerLog.shift();
 }
 const asApp = () => !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
-function playLive(slug, from = null, why = "") {
+function playLive(slug, from = null, why = "", delay = 0) {
   if (!why) driftFresh();   // (a reconnect keeps the drift history, a new listen starts it again)
   savePos();
-  streamAt = now();
-  current = { type: "live", slug, from }; playing = true; detail = null; muted = false; audio.muted = false; remember();
+  delay = delay >= LIVE_SLACK ? delay : 0;
+  streamAt = now() - delay;
+  const sid = String(Date.now());
+  current = { type: "live", slug, from, delay, sid }; playing = true;
+  // (the same station - Go live, a reconnect: its details stay up until the new ones come, so Now Playing doesn't
+  //  fold up and jump)
+  if (!detail || detail.slug !== slug) detail = null;
+  muted = false; audio.muted = false; clearTimeout(muteTimer); remember();
   note(why ? `reconnect: ${why}` : `play ${slug}`);
   // (why: the server's log says why it reconnected; vis / app: whether the screen was locked and the Home Screen
   //  app or a browser tab - with the device the browser names, that tells a drive (CarPlay) from the living room)
-  audio.src = `/listen/${slug}.mp3?t=${Date.now()}${why ? "&why=" + encodeURIComponent(why) : ""}`
-    + `&vis=${document.visibilityState}${asApp() ? "&app=1" : ""}`;
+  audio.src = `/listen/${slug}.mp3?t=${sid}${why ? "&why=" + encodeURIComponent(why) : ""}`
+    + `&vis=${document.visibilityState}${asApp() ? "&app=1" : ""}${delay ? "&delay=" + delay.toFixed(1) : ""}&page=${PAGE_ID}`;
   startAudio();
   loadDetail(); renderShelves(); paint();
 }
@@ -1432,7 +1475,8 @@ function playEpisode(pod, i) {
 // ---- the last station / episode is remembered (this phone only): after a refresh it's back in the mini player,
 // ready to play (a phone won't start sound by itself - one tap does it)
 function remember() {
-  if (current) store.set("gta-last", current.type === "live" ? { type: "live", slug: current.slug, from: current.from || null } : { type: "pod", slug: current.slug, i: current.i });
+  if (current) store.set("gta-last", current.type === "live" ? { type: "live", slug: current.slug, from: current.from || null, heard: !playing && current.heard || null }
+    : { type: "pod", slug: current.slug, i: current.i });
 }
 let restored = false;
 async function restoreLast() {
@@ -1440,7 +1484,9 @@ async function restoreLast() {
   const last = store.get("gta-last", null);
   if (!last || current) return;
   if (last.type === "live" && stations.some((s) => s.slug === last.slug)) {
-    current = { type: "live", slug: last.slug, from: last.from || null }; playing = false;
+    // (paused when the page was closed: Play carries on from there - unless that's more than the radio keeps)
+    const heard = last.heard && now() - last.heard < 7 * 86400 - 60 ? last.heard : null;
+    current = { type: "live", slug: last.slug, from: last.from || null, delay: 0, heard }; playing = false;
     loadDetail(); renderShelves(); paint();
   } else if (last.type === "pod") {
     try {
@@ -1508,18 +1554,18 @@ let stallTimer = null, retries = 0, lastT = -1, stuck = 0;
 function reconnect(why = "") {
   if (!current || current.type !== "live" || !playing) return;
   clearTimeout(stallTimer);
-  const slug = current.slug, m = muted, from = current.from;
+  const slug = current.slug, m = muted, from = current.from, delay = current.delay || 0;
   retries++;
   setTimeout(() => {
     if (!current || current.type !== "live" || current.slug !== slug || !playing) return;
-    playLive(slug, from, why || "reconnect"); muted = m; audio.muted = m; paint();
+    playLive(slug, from, why || "reconnect", delay); muted = m; audio.muted = m; paint();
   }, Math.min(8000, 400 * retries));
 }
 const liveOn = () => current && current.type === "live" && playing;
 audio.addEventListener("waiting", () => { if (liveOn()) { clearTimeout(stallTimer); stallTimer = setTimeout(() => reconnect("waited 6 s"), 6000); } });
 audio.addEventListener("playing", () => { clearTimeout(stallTimer); });
 audio.addEventListener("timeupdate", () => { if (audio.currentTime > 30) retries = 0; });
-audio.addEventListener("error", () => { if (liveOn() && audio.getAttribute("src")) reconnect("error"); });
+audio.addEventListener("error", () => { note(`player error ${(audio.error && audio.error.code) || "?"}`); if (liveOn() && audio.getAttribute("src")) reconnect("error"); });
 audio.addEventListener("ended", () => { if (liveOn()) reconnect("ended"); });
 setInterval(() => {   // (no progress for ~9 s while it should be playing: start it again)
   if (!liveOn() || audio.paused) { stuck = 0; return; }
@@ -1540,7 +1586,21 @@ audio.addEventListener("waiting", () => { dWaited = true; });
 for (const e of ["waiting", "stalled", "playing", "error", "ended", "pause"]) {
   audio.addEventListener(e, () => { if (current && current.type === "live") note(`${e} (at ${audio.currentTime.toFixed(1)} s, ${bufferedAhead().toFixed(1)} s buffered)`); });
 }
-document.addEventListener("visibilitychange", () => note(`screen ${document.visibilityState === "hidden" ? "locked / page in the background" : "on"}`));
+document.addEventListener("visibilitychange", () => {
+  note(`screen ${document.visibilityState === "hidden" ? "locked / page in the background" : "on"}`);
+  if (document.visibilityState !== "visible" || !current || current.type !== "live" || !playing) return;
+  // (back on screen: a station started from the lock screen, or one stuck / out of audio, starts fresh at the live
+  //  moment - iOS doesn't let a web app's new stream through while locked, and the player could be left distorted;
+  //  only a full refresh cleared that, 2026-12-09)
+  const starved = audio.paused || audio.readyState < 3 || bufferedAhead() < 0.5;
+  if (bgStart || starved) {
+    note(`fresh start on unlock (${bgStart ? "started while locked" : "stuck"})`);
+    bgStart = false;
+    const m = muted;
+    audio.pause(); audio.removeAttribute("src"); audio.load();
+    playLive(current.slug, current.from, "fresh on unlock", current.delay || 0); setMuted(m);
+  }
+});
 function bufferedAhead() {
   const b = audio.buffered, t = audio.currentTime;
   for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) - t;
@@ -1607,6 +1667,7 @@ function startAudio() {
   loadAt = Date.now();
   const src = audio.src;
   audio.play().catch((e) => {
+    note(`play refused: ${(e && e.name) || "?"}${e && e.message ? " - " + e.message.slice(0, 80) : ""}`);   // (for Report a problem)
     if (e && e.name === "AbortError") return;      // (replaced by a newer start - that one decides)
     if (audio.src !== src) return;
     playing = false; paint();
@@ -1619,6 +1680,7 @@ audio.addEventListener("pause", () => {
   // (not when the stream simply ended - the page reconnects that by itself)
   if (playing && !stopping && !audio.ended && Date.now() - loadAt > 3000 && current) {
     if (current.type === "pod") savePos();
+    if (current.type === "live") markPaused();   // (a call, Siri, a stall: carry on from here after)
     playing = false; renderShelves(); renderEpisodes();
   }
   paint();
@@ -1632,24 +1694,57 @@ setInterval(() => {   // (and a check every few seconds, in case an event was mi
 }, 3000);
 let stopping = false;
 
+let pausedAt = 0, bgStart = false;   // (bgStart: a station started while the screen was locked)
 function stop() {
   stopping = true; setTimeout(() => { stopping = false; }, 500);
   if (current && current.type === "pod") { savePos(); audio.pause(); playing = false; }   // (an episode pauses where it is)
-  else { playing = false; audio.pause(); audio.removeAttribute("src"); audio.load(); }    // (live: ends the stream)
+  // (live: paused, not emptied - an empty player is "done with audio" to iOS, which then shuts the page's audio down
+  //  after a few seconds, and play from the lock screen couldn't start it again (2026-12-09). The radio ends the
+  //  connection itself when the phone stops reading; play goes back to the live moment.)
+  else {
+    if (playing || !current.heard) markPaused();   // (the moment you were hearing: Play carries on from it)
+    playing = false; audio.pause(); pausedAt = Date.now();
+    note(`paused (${document.visibilityState}) at ${new Date(current.heard * 1000).toLocaleTimeString([], { hour12: false })}`);
+  }
   renderShelves(); renderEpisodes(); paint();
 }
 function resume() {
   if (!current) return;
-  if (current.type === "live") return playLive(current.slug);
+  if (current.type === "live") {
+    // (the paused player first - that wakes the phone's audio from the lock screen - then the live moment)
+    note(`play pressed (paused ${pausedAt ? Math.round((Date.now() - pausedAt) / 1000) + " s" : "?"}, ${document.visibilityState})`);
+    const h = current.heard || current.lastHeard || null;
+    const delay = h ? Math.min(7 * 86400 - 60, now() - h) : current.delay || 0;
+    if (document.visibilityState === "hidden" && h && audio.getAttribute("src") && audio.paused) {
+      // (locked: iOS won't start a new stream, so the paused player itself is woken - it carries on from what it
+      //  has, or asks the radio for its stream again and gets it from the moment it paused (markPaused). A new
+      //  stream only if it doesn't get going.)
+      bgStart = true;
+      const c0 = current.c0 || 0, sid = current.sid, t0 = audio.currentTime;
+      current.delay = delay >= LIVE_SLACK ? delay : 0; current.heard = null; playing = true;
+      audio.addEventListener("playing", () => { if (audio.currentTime < c0 - 1) streamAt = h - audio.currentTime; }, { once: true });
+      const w = audio.play();
+      if (w) w.then(() => note("the paused player woke"), (e) => note(`the paused player didn't wake: ${(e && e.name) || "?"}`));
+      setTimeout(() => {
+        if (!current || current.sid !== sid || !playing || audio.currentTime - t0 >= 1) return;
+        note("the woken player stayed silent - a new stream");
+        playLive(current.slug, current.from, "lock screen", Math.min(7 * 86400 - 60, now() - h));
+      }, 6000);
+      renderShelves(); paint();
+      return;
+    }
+    return playLive(current.slug, current.from, "", delay);
+  }
   if (!audio.src) return playEpisode(current.pod, current.i);   // (an episode put back after a refresh)
   playing = true; startAudio(); renderShelves(); renderEpisodes(); paint();
 }
+let muteTimer = 0;
+function setMuted(m) { muted = m; audio.muted = m; paint(); }
 const toggle = () => {
-  if (current && current.type === "live" && playing) { muted = !muted; audio.muted = muted; paint(); return; }  // (live: mute / unmute)
   if (playing) stop(); else { muted = false; audio.muted = false; resume(); }
 };
 const skip = (d) => { if (current && current.type === "pod") { audio.currentTime = Math.max(0, Math.min(current.ep.length, audio.currentTime + d)); savePos(); tick(); } };
-$("miniBtn").onclick = toggle; $("npBtn").onclick = toggle;
+$("miniBtn").onclick = toggle; $("npBtn").onclick = toggle; $("npGoLive").onclick = (e) => { e.stopPropagation(); goLive(); };   // (not the header's tap: that scrolls to About the Station)
 $("npBack").onclick = () => skip(-15); $("npFwd").onclick = () => skip(30);
 $("npSeek").addEventListener("input", (e) => { if (current && current.type === "pod") { audio.currentTime = current.ep.length * e.target.value / 1000; tick(); } });
 $("npSeek").addEventListener("change", savePos);
@@ -2821,7 +2916,8 @@ function openNP() { if (!current) return; $("np").classList.add("show"); documen
 async function loadDetail() {
   if (!current || current.type !== "live") return;
   try {
-    const d = await (await fetch(`/api/station/${current.slug}`, { cache: "no-store" })).json();
+    const b = Math.max(0, now() - heardNow());   // (behind live - paused, or playing on from a pause)
+    const d = await (await fetch(`/api/station/${current.slug}${b >= LIVE_SLACK ? "?delay=" + b.toFixed(1) : ""}`, { cache: "no-store" })).json();
     clockSkew = d.server_time - Date.now() / 1000;
     detail = d; paint();
   } catch (e) {}
@@ -2831,11 +2927,10 @@ function paint() {
   if (prefs.theme === "match" || prefs.theme === "station") applyTheme();
   $("mini").classList.toggle("show", !!current);
   const pod = current && current.type === "pod";
-  // (a podcast: the play / pause symbols; a live station: Mute / Unmute - it keeps playing underneath)
+  // (play / pause - a live station too, since a paused one carries on from where you paused it; it was Mute /
+  //  Unmute before, which kept it going underneath so it stayed live)
   // (symbols only, as the user asked 2026-12-02 - the words stay as the buttons' spoken labels)
-  const [html, aria] = pod ? (playing ? [ICON.pause, "Pause"] : [ICON.play, "Play"])
-    : !playing || !current ? [ICON.play, "Play"]
-    : muted ? [ICON.muted, "Unmute"] : [ICON.sound, "Mute"];
+  const [html, aria] = playing && current ? [ICON.pause, "Pause"] : [ICON.play, "Play"];
   for (const id of ["miniBtn", "npBtn", "lyrvBtn"]) {
     const b = $(id);
     if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }
@@ -2888,10 +2983,12 @@ function paint() {
     t2 = n.is_song ? n.artist : show ? st.name : (n.artist || "Live");
     album = [n.album, n.year, n.genre].filter(Boolean).join(" · ");
     if (detail && detail.slug === current.slug) {
-      next = (detail.next || []).map((x) => ({ ...x, when: x.start - now() < 60 ? "next" : "in " + Math.round((x.start - now()) / 60) + " min" }));
-      recent = (detail.recent || []).map((x) => ({ ...x, when: Math.max(1, Math.round((now() - x.start - x.length) / 60)) + " min ago" }));
+      const h = heardNow();
+      next = (detail.next || []).map((x) => ({ ...x, when: x.start - h < 60 ? "next" : "in " + Math.round((x.start - h) / 60) + " min" }));
+      recent = (detail.recent || []).map((x) => ({ ...x, when: Math.max(1, Math.round((h - x.start - x.length) / 60)) + " min ago" }));
     }
-    $("miniT1").textContent = t1; $("miniT2").textContent = n.is_song ? `${n.artist} · ${st.name}` : `${t2} · ${st.game}`;
+    $("miniT1").textContent = t1; $("miniT2").dataset.base = n.is_song ? `${n.artist} · ${st.name}` : `${t2} · ${st.game}`;
+    paintBehind();
   }
   $("miniArt").src = art;
   $("npLogo").src = logo; $("npStation").textContent = sname; $("npGame").textContent = game;
@@ -2927,6 +3024,9 @@ function paint() {
     const artwork = (thumbable ? [96, 128, 192, 256, 384, 512].map((px) => ({ src: abs(`/art/thumb/${px}${art.slice(4)}`), sizes: `${px}x${px}`, type })) : [])
       .concat([{ src: abs(art), sizes: "600x600", type }]);
     navigator.mediaSession.metadata = new MediaMetadata({ title: t1, artist: t2, album: albumLine, artwork });
+    try { navigator.mediaSession.playbackState = playing ? "playing" : "paused"; } catch (e) {}   // (the lock screen's play / pause)
+    // (pause / play - not mute: iOS stops a muted web app's audio while the screen is locked, and it couldn't be
+    //  started again from there - tried 2026-12-09)
     navigator.mediaSession.setActionHandler("play", resume);
     navigator.mediaSession.setActionHandler("pause", stop);
     navigator.mediaSession.setActionHandler("stop", stop);
@@ -2952,6 +3052,8 @@ function tick() {
     }
     return;
   }
+  paintBehind();
+  if (playing && !audio.paused && audio.currentTime > 0 && streamAt !== null) current.lastHeard = streamAt + audio.currentTime;
   const st = detail && detail.slug === current.slug ? detail : null;
   if (!st || !st.now) return;
   const n = st.now, el = Math.max(0, Math.min(n.length, heardNow() - n.start));
@@ -2970,6 +3072,15 @@ function tick() {
     try { navigator.mediaSession.setPositionState({ duration: n.length, position: Math.max(0, Math.min(el, n.length)), playbackRate: 1 }); } catch (e) {}
   }
   if (el >= n.length - 0.5) loadDetail();   // (the next song is on: refresh)
+}
+function paintBehind() {   // (LIVE, or how far behind and Go live - every second, as a pause's grows)
+  const b = behindLive(), badge = $("npLive"), txt = b ? `${behindText(b).toUpperCase()} BEHIND` : "LIVE";
+  if (badge.textContent !== txt) badge.textContent = txt;
+  badge.classList.toggle("behind", !!b);
+  $("npGoLive").hidden = !b;
+  const t2 = $("miniT2"), base = t2.dataset.base || "";   // (paint() keeps the line itself there)
+  const want = b ? `${behindText(b)} behind · ${base}` : base;
+  if (t2.textContent !== want) t2.textContent = want;
 }
 setInterval(tick, 1000);
 setInterval(() => { if (current && current.type === "live") loadDetail(); }, 15000);
